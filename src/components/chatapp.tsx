@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
-import { SidebarProvider, Sidebar, SidebarInset, SidebarTrigger, SidebarHeader } from '@/components/ui/sidebar';
+import { SidebarProvider, Sidebar, SidebarInset, SidebarTrigger, SidebarHeader, SidebarFooter, SidebarMenu, SidebarMenuItem, SidebarMenuButton } from '@/components/ui/sidebar';
 import { Button } from '@/components/ui/button';
 import { users as mockUsers } from '@/lib/data';
 import type { Chat, Message, User, FirestoreUser } from '@/lib/data';
@@ -13,6 +13,9 @@ import { addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase/no
 import { signOut } from 'firebase/auth';
 import { AddContactDialog } from './chat/add-contact-dialog';
 import { useToast } from '@/hooks/use-toast';
+import { Settings, SettingsDialog } from './settings';
+import { LogOut, Settings as SettingsIcon } from 'lucide-react';
+import { UserAvatar } from './chat/user-avatar';
 
 
 export function ChatApp() {
@@ -22,6 +25,7 @@ export function ChatApp() {
   const [allUsers, setAllUsers] = useState<User[]>([]);
   const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
   const [isAddContactOpen, setAddContactOpen] = useState(false);
+  const [isSettingsOpen, setSettingsOpen] = useState(false);
   const { toast } = useToast();
 
   const usersQuery = useMemoFirebase(() => collection(firestore, 'users'), [firestore]);
@@ -188,7 +192,6 @@ export function ChatApp() {
         <Sidebar collapsible="icon" className="max-w-[350px]">
           <SidebarHeader>
             <SidebarTrigger />
-             <Button variant="ghost" onClick={() => signOut(auth)}>Sign Out</Button>
           </SidebarHeader>
           {chats && (
             <ChatList
@@ -200,6 +203,29 @@ export function ChatApp() {
               onAddContact={() => setAddContactOpen(true)}
             />
           )}
+           <SidebarFooter>
+            <SidebarMenu>
+                <SidebarMenuItem>
+                    <SidebarMenuButton onClick={() => setSettingsOpen(true)} tooltip="Settings">
+                        <SettingsIcon />
+                        <span className='w-full'>Settings</span>
+                    </SidebarMenuButton>
+                </SidebarMenuItem>
+                 <SidebarMenuItem>
+                    <SidebarMenuButton onClick={() => signOut(auth)} tooltip="Sign Out">
+                        <LogOut />
+                         <span className='w-full'>Sign Out</span>
+                    </SidebarMenuButton>
+                </SidebarMenuItem>
+            </SidebarMenu>
+            <div className="flex items-center gap-3 p-3">
+                <UserAvatar user={loggedInUserDetails} className="w-10 h-10" />
+                <div className="flex flex-col text-sm">
+                    <span className="font-semibold text-sidebar-foreground">{loggedInUserDetails.name}</span>
+                    <span className="text-muted-foreground">{loggedInUserDetails.email}</span>
+                </div>
+            </div>
+        </SidebarFooter>
         </Sidebar>
         <SidebarInset className="p-0 m-0 md:m-0 md:rounded-none">
           {selectedChat && loggedInUserDetails ? (
@@ -225,6 +251,11 @@ export function ChatApp() {
         isOpen={isAddContactOpen}
         onOpenChange={setAddContactOpen}
         onAddContact={handleAddContact}
+    />
+    <SettingsDialog
+        isOpen={isSettingsOpen}
+        onOpenChange={setSettingsOpen}
+        user={loggedInUserDetails}
     />
     </>
   );
