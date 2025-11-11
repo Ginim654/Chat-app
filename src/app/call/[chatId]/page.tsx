@@ -1,13 +1,13 @@
 
 'use client';
 
-import { useEffect, useRef, useState, Suspense } from 'react';
+import { useEffect, useRef, useState, Suspense, useMemo } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Mic, MicOff, Video, VideoOff, PhoneOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
-import type { Chat, User as ChatUser } from '@/lib/data';
+import type { Chat, User as ChatUser, FirestoreUser } from '@/lib/data';
 import { doc, collection } from 'firebase/firestore';
 import { UserAvatar } from '@/components/chat/user-avatar';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
@@ -33,7 +33,20 @@ function CallPage() {
 
   const otherUserId = chat?.participants.find(p => p !== authUser?.uid);
   const userRef = useMemoFirebase(() => otherUserId ? doc(collection(firestore, 'users'), otherUserId) : null, [firestore, otherUserId]);
-  const { data: otherUser } = useDoc<ChatUser>(userRef);
+  const { data: otherFirestoreUser } = useDoc<FirestoreUser>(userRef);
+
+  const otherUser = useMemo((): ChatUser | null => {
+    if (!otherFirestoreUser) return null;
+    return {
+      id: otherFirestoreUser.id,
+      name: otherFirestoreUser.name,
+      email: otherFirestoreUser.email,
+      phone: otherFirestoreUser.phone,
+      avatar: otherFirestoreUser.avatar || { id: otherFirestoreUser.id, imageUrl: `https://picsum.photos/seed/${otherFirestoreUser.id}/200/200`, description: 'User avatar', imageHint: 'person avatar' },
+      online: otherFirestoreUser.online || false,
+      lastSeen: otherFirestoreUser.lastSeen,
+    };
+  }, [otherFirestoreUser]);
 
   useEffect(() => {
     setIsVideoEnabled(isVideoCall);
