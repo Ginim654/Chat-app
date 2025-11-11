@@ -50,7 +50,7 @@ service cloud.firestore {
       allow get: if isOwner(userId);
       allow list: if isSignedIn();
       allow create: if isOwner(userId) && request.resource.data.id == userId;
-      allow update: if isOwner(userId);
+      allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
       allow delete: if isExistingOwner(userId);
     }
 
@@ -93,20 +93,16 @@ service cloud.firestore {
      * @principle Enforces shared access based on chat membership.
      */
     match /chats/{chatId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
       function isNewChatMember() {
-        return isSignedIn() && request.auth.uid in request.resource.data.userIds;
+        return request.auth != null && request.auth.uid in request.resource.data.userIds;
       }
 
       function isExistingChatMember() {
-          return isSignedIn() && resource != null && request.auth.uid in resource.data.userIds;
+          return request.auth != null && resource != null && request.auth.uid in resource.data.userIds;
       }
       
       allow get: if isExistingChatMember();
-      allow list: if request.auth.uid != null && request.query.where[0] == list('userIds', 'array-contains', request.auth.uid);
+      allow list: if request.auth.uid != null && request.query.where[0] == ['userIds', 'array-contains', request.auth.uid];
       allow create: if isNewChatMember();
       allow update: if isExistingChatMember();
       allow delete: if isExistingChatMember();
