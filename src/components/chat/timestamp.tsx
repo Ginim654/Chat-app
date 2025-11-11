@@ -2,9 +2,10 @@
 
 import { useState, useEffect } from 'react';
 import { format } from 'date-fns';
+import type { Timestamp } from 'firebase/firestore';
 
 interface ClientTimestampProps {
-  timestamp: Date | string;
+  timestamp: Timestamp | Date | string;
 }
 
 export function ClientTimestamp({ timestamp }: ClientTimestampProps) {
@@ -13,6 +14,15 @@ export function ClientTimestamp({ timestamp }: ClientTimestampProps) {
   useEffect(() => {
     setIsClient(true);
   }, []);
+  
+  const getDate = () => {
+    if (!timestamp) return new Date();
+    if (typeof timestamp === 'string' || timestamp instanceof Date) {
+      return new Date(timestamp);
+    }
+    // It's a Firestore Timestamp
+    return timestamp.toDate();
+  }
 
-  return isClient ? format(new Date(timestamp), 'p') : null;
+  return isClient ? format(getDate(), 'p') : null;
 }
