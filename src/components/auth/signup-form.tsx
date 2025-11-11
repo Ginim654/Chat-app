@@ -94,6 +94,10 @@ export function SignupForm() {
         description: `An OTP has been sent to ${values.phone}.`,
       });
     } catch (error: any) {
+      // Reset reCAPTCHA on error
+      if (window.recaptchaVerifier) {
+        window.recaptchaVerifier.clear();
+      }
       toast({
         variant: 'destructive',
         title: 'Sign Up Failed',
