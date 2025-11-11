@@ -8,25 +8,26 @@ import type { Chat, Message, User, FirestoreUser } from '@/lib/data';
 import { ChatList } from './chat/list';
 import { ChatView } from './chat/view';
 import { useAuth, useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where, addDoc, serverTimestamp, getDocs, updateDoc, doc } from 'firebase/firestore';
+import { collection, query, where, addDoc, serverTimestamp, getDocs, updateDoc, doc, Timestamp } from 'firebase/firestore';
 import { addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import { signOut } from 'firebase/auth';
 import { AddContactDialog } from './chat/add-contact-dialog';
+import { useToast } from '@/hooks/use-toast';
 
 
 export function ChatApp() {
   const auth = useAuth();
   const firestore = useFirestore();
   const { user: loggedInUser, isUserLoading } = useUser();
-  const [allUsers, setAllUsers] = useState<User[]>(mockUsers); // For avatar mapping
+  const [allUsers, setAllUsers] = useState<User[]>([]);
   const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
   const [isAddContactOpen, setAddContactOpen] = useState(false);
+  const { toast } = useToast();
 
   const usersQuery = useMemoFirebase(() => collection(firestore, 'users'), [firestore]);
   const { data: firestoreUsers } = useCollection<FirestoreUser>(usersQuery);
 
   useEffect(() => {
-    // A more robust user management would be ideal, but for now we merge firestore users with mock for avatars
     if (firestoreUsers) {
         const updatedUsers = firestoreUsers.map(fUser => {
             const mockUser = mockUsers.find(mUser => mUser.id === fUser.id);
@@ -110,8 +111,11 @@ export function ChatApp() {
     const querySnapshot = await getDocs(q);
 
     if (querySnapshot.empty) {
-      console.error("User not found");
-      // You should show a toast or error message to the user
+      toast({
+        variant: "destructive",
+        title: "User not found",
+        description: `No user found with the email: ${email}`,
+      });
       return;
     }
 
@@ -119,7 +123,11 @@ export function ChatApp() {
     const targetUserId = querySnapshot.docs[0].id;
 
     if (targetUserId === loggedInUser.uid) {
-        console.error("You can't add yourself as a contact");
+        toast({
+          variant: "destructive",
+          title: "Cannot Add Yourself",
+          description: "You can't add yourself as a contact.",
+        });
         return;
     }
 
@@ -133,11 +141,14 @@ export function ChatApp() {
     const chatExists = existingChatSnapshot.docs.some(doc => doc.data().userIds.includes(targetUserId));
 
     if (chatExists) {
-        console.log("Chat already exists");
         const existingChat = existingChatSnapshot.docs.find(doc => doc.data().userIds.includes(targetUserId));
         if(existingChat) {
           setSelectedChatId(existingChat.id);
         }
+        toast({
+          title: "Chat Already Exists",
+          description: `You already have a chat with ${targetUser.name}.`,
+        });
         setAddContactOpen(false);
         return;
     }
