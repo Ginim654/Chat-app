@@ -127,10 +127,10 @@ service cloud.firestore {
       }
       
       // Allow reading a call document if the user is the caller or the callee.
-      // Allow listing calls where the user is the callee to detect incoming calls.
       allow get: if isCallParticipant();
+      // Allow listing calls where the user is the callee to detect incoming calls.
       allow list: if request.auth != null && request.query.where.calleeId == request.auth.uid;
-
+      
       allow create: if isNewCallParticipant();
       allow update: if isCallParticipant();
 
@@ -146,5 +146,3 @@ service cloud.firestore {
     }
   }
 }
-
-    
