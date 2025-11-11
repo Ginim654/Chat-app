@@ -25,13 +25,11 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Controls access to user profiles.  Only the user can read or write their own profile.
+     * @description Controls access to user profiles.  A user can update their own profile, but any authenticated user can read other user profiles.
      * @path /users/{userId}
-     * @allow (create) - Authenticated user with UID 'user_abc' can create their profile with data { id: 'user_abc', ... }
-     * @allow (get, update, delete) - Authenticated user with UID 'user_abc' can read, update, or delete their profile at /users/user_abc.
-     * @deny (create) - Authenticated user with UID 'user_xyz' cannot create a profile for 'user_abc'.
-     * @deny (get, update, delete) - Authenticated user with UID 'user_xyz' cannot read, update, or delete the profile at /users/user_abc.
-     * @principle Enforces document ownership for user profiles.
+     * @allow (get, list) - Any authenticated user can read user profiles to find contacts and see their info.
+     * @allow (create, update) - A user can only create or update their own profile.
+     * @principle Enforces document ownership for writes, but allows reads for app functionality.
      */
     match /users/{userId} {
       function isOwner(userId) {
@@ -42,7 +40,7 @@ service cloud.firestore {
           return isOwner(userId) && resource != null;
       }
 
-      allow get: if isOwner(userId);
+      allow get: if request.auth != null;
       allow list: if request.auth != null;
       allow create: if isOwner(userId);
       allow update: if isOwner(userId) && (request.resource.data.keys().hasAny(['name', 'avatar', 'online', 'lastSeen']));
