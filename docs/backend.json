@@ -168,7 +168,7 @@
           "params": [
             {
               "name": "userId",
-              "description": "The unique identifier for the user."
+              "description": "The unique identifier for the. "
             }
           ]
         }
