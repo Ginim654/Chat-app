@@ -22,14 +22,14 @@ import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 
 const phoneFormSchema = z.object({
-  phone: z.string().min(10, { message: 'Please enter a valid phone number.' }),
+  phone: z.string().min(10, { message: 'Please enter a valid phone number, including country code.' }),
 });
 
 const otpFormSchema = z.object({
   otp: z.string().length(6, { message: 'OTP must be 6 digits.' }),
 });
 
-// Extend the window interface to include our custom properties
+// Extend the window interface for the reCAPTCHA verifier and confirmation result
 declare global {
   interface Window {
     recaptchaVerifier?: RecaptchaVerifier;
@@ -42,39 +42,60 @@ export function SignupForm() {
   const firestore = useFirestore();
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
-  const [otpSent, setOtpSent] = useState(false);
-  const [appVerifier, setAppVerifier] = useState<RecaptchaVerifier | null>(null);
+  const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
   const recaptchaContainerRef = useRef<HTMLDivElement>(null);
-  
+
   const phoneForm = useForm<z.infer<typeof phoneFormSchema>>({
     resolver: zodResolver(phoneFormSchema),
-    defaultValues: {
-      phone: '',
-    },
+    defaultValues: { phone: '' },
   });
 
   const otpForm = useForm<z.infer<typeof otpFormSchema>>({
     resolver: zodResolver(otpFormSchema),
-    defaultValues: {
-      otp: '',
-    },
+    defaultValues: { otp: '' },
   });
 
+  // Setup reCAPTCHA verifier
   useEffect(() => {
-    // This effect ensures the reCAPTCHA is set up only once on the client-side
-    // after the component has mounted and the container div exists.
-    if (auth && recaptchaContainerRef.current && !appVerifier) {
-      const verifier = new RecaptchaVerifier(auth, recaptchaContainerRef.current, {
-        size: 'invisible',
-      });
-      setAppVerifier(verifier);
+    if (!auth || window.recaptchaVerifier || !recaptchaContainerRef.current) return;
+    
+    // Ensure the container is empty before creating a new verifier
+    recaptchaContainerRef.current.innerHTML = '';
+    
+    const verifier = new RecaptchaVerifier(auth, recaptchaContainerRef.current, {
+      size: 'invisible',
+      callback: () => {
+        // reCAPTCHA solved, allow phone submission
+      },
+      'expired-callback': () => {
+        // Response expired. Ask user to solve reCAPTCHA again.
+      },
+    });
+    
+    window.recaptchaVerifier = verifier;
+
+    // It's important to render the verifier
+    verifier.render().catch((error) => {
+        console.error("reCAPTCHA render error:", error);
+        toast({
+            variant: "destructive",
+            title: "Could not initialize reCAPTCHA",
+            description: "Please refresh the page and try again.",
+        });
+    });
+    
+    // Cleanup on unmount
+    return () => {
+        window.recaptchaVerifier?.clear();
+        window.recaptchaVerifier = undefined;
     }
-  }, [auth, appVerifier]);
+  }, [auth, toast]);
 
 
   async function onPhoneSubmit(values: z.infer<typeof phoneFormSchema>) {
     setIsLoading(true);
-    if (!appVerifier) {
+    const verifier = window.recaptchaVerifier;
+    if (!verifier) {
         toast({
             variant: "destructive",
             title: 'Setup Incomplete',
@@ -85,9 +106,8 @@ export function SignupForm() {
     }
     
     try {
-      const confirmationResult = await signInWithPhoneNumber(auth, values.phone, appVerifier);
-      window.confirmationResult = confirmationResult;
-      setOtpSent(true);
+      const result = await signInWithPhoneNumber(auth, values.phone, verifier);
+      setConfirmationResult(result);
       toast({
         title: 'OTP Sent!',
         description: 'Please check your phone for the verification code.',
@@ -99,6 +119,8 @@ export function SignupForm() {
         title: 'OTP Send Failed',
         description: error.message || 'Could not send verification code. Please check the phone number and try again.',
       });
+      // Reset reCAPTCHA for another attempt
+      window.recaptchaVerifier?.clear();
     } finally {
       setIsLoading(false);
     }
@@ -106,19 +128,19 @@ export function SignupForm() {
   
   async function onOtpSubmit(values: z.infer<typeof otpFormSchema>) {
     setIsLoading(true);
-    if (!window.confirmationResult) {
+    if (!confirmationResult) {
         toast({
             variant: "destructive",
             title: 'Verification Failed',
             description: "No pending phone verification. Please request a new OTP.",
         });
         setIsLoading(false);
-        setOtpSent(false); // Reset to phone entry
+        setConfirmationResult(null); // Reset to phone entry
         return;
     }
 
     try {
-      const userCredential = await window.confirmationResult.confirm(values.otp);
+      const userCredential = await confirmationResult.confirm(values.otp);
       const user = userCredential.user;
 
       const userProfileData = {
@@ -159,8 +181,10 @@ export function SignupForm() {
 
   return (
     <>
+      {/* This container is ESSENTIAL for the invisible reCAPTCHA */}
       <div ref={recaptchaContainerRef}></div>
-      {!otpSent ? (
+      
+      {!confirmationResult ? (
         <Form {...phoneForm}>
           <form onSubmit={phoneForm.handleSubmit(onPhoneSubmit)} className="space-y-4">
             <FormField
@@ -200,7 +224,7 @@ export function SignupForm() {
             <Button type="submit" className="w-full" disabled={isLoading}>
               {isLoading ? 'Verifying...' : 'Verify OTP & Sign Up'}
             </Button>
-             <Button variant="link" size="sm" onClick={() => setOtpSent(false)} className="w-full">
+             <Button variant="link" size="sm" onClick={() => setConfirmationResult(null)} className="w-full">
                 Use a different phone number
              </Button>
           </form>
