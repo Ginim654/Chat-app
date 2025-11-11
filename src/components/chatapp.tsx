@@ -39,7 +39,7 @@ export function ChatApp() {
   const { data: firestoreUsers } = useCollection<FirestoreUser>(usersQuery);
   
     useEffect(() => {
-        if (!authUser?.uid) return;
+        if (!authUser?.uid || !firestore) return;
     
         const callsQuery = query(
           collection(firestore, 'calls'), 
@@ -324,7 +324,9 @@ export function ChatApp() {
   };
   
   const handleDeclineCall = () => {
-    // You might want to update the call document to indicate it was declined
+    if (!incomingCall) return;
+    const callDocRef = doc(firestore, 'calls', incomingCall.id);
+    deleteDoc(callDocRef);
     setIncomingCall(null);
   };
 

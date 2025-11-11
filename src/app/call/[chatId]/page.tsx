@@ -68,7 +68,9 @@ function CallPage() {
 
   useEffect(() => {
     setIsVideoEnabled(isVideoCall);
+  }, [isVideoCall]);
 
+  useEffect(() => {
     const startMedia = async () => {
         try {
             const stream = await navigator.mediaDevices.getUserMedia({ video: isVideoCall, audio: true });
@@ -89,14 +91,25 @@ function CallPage() {
             return null;
         }
     };
-    
+
+    startMedia();
+
+    return () => {
+        localStream.current?.getTracks().forEach(track => track.stop());
+    }
+  }, [isVideoCall, toast]);
+
+
+  useEffect(() => {
+    if (!hasMediaPermission || !authUser?.uid || !otherUserId || !firestore || !chatId) {
+        return;
+    }
+
+    let isCallActive = true;
+
     const setupCall = async () => {
-        const stream = await startMedia();
-        if (!stream || !authUser?.uid || !otherUserId) {
-          console.log("Waiting for user data or media to initialize call...");
-          return;
-        }
-        
+        if (!localStream.current) return;
+
         pc.current = new RTCPeerConnection(servers);
         
         const remoteMediaStream = new MediaStream();
@@ -105,8 +118,8 @@ function CallPage() {
             remoteVideoRef.current.srcObject = remoteMediaStream;
         }
 
-        stream.getTracks().forEach(track => {
-            pc.current?.addTrack(track, stream);
+        localStream.current.getTracks().forEach(track => {
+            pc.current?.addTrack(track, localStream.current!);
         });
 
         pc.current.ontrack = (event) => {
@@ -134,10 +147,11 @@ function CallPage() {
             sdp: offerDescription.sdp,
             type: offerDescription.type,
         };
-
+        
         await setDoc(callDocRef, { offer, callerId: authUser.uid, calleeId: otherUserId, chatId: chatId });
 
-        onSnapshot(callDocRef, (snapshot) => {
+        const unsubscribeCallDoc = onSnapshot(callDocRef, (snapshot) => {
+            if (!isCallActive) return;
             const data = snapshot.data();
             if (!pc.current?.currentRemoteDescription && data?.answer) {
                 const answerDescription = new RTCSessionDescription(data.answer);
@@ -145,7 +159,8 @@ function CallPage() {
             }
         });
 
-        onSnapshot(answerCandidates, (snapshot) => {
+        const unsubscribeAnswerCandidates = onSnapshot(answerCandidates, (snapshot) => {
+            if (!isCallActive) return;
             snapshot.docChanges().forEach((change) => {
                 if (change.type === 'added') {
                     const candidate = new RTCIceCandidate(change.doc.data());
@@ -153,48 +168,49 @@ function CallPage() {
                 }
             });
         });
+
+        return () => {
+            unsubscribeCallDoc();
+            unsubscribeAnswerCandidates();
+        }
     };
     
     const answerCall = async () => {
-        const stream = await startMedia();
-        if (!stream || !chatId) return;
-        
+        if (!localStream.current) return;
         const callIdFromParams = searchParams.get('callId');
         if (!callIdFromParams) return;
         setCallId(callIdFromParams);
 
+        pc.current = new RTCPeerConnection(servers);
 
-        const callQuery = doc(firestore, 'calls', callIdFromParams);
-        const callData = (await getDoc(callQuery)).data();
+        const remoteMediaStream = new MediaStream();
+        setRemoteStream(remoteMediaStream);
+        if (remoteVideoRef.current) {
+            remoteVideoRef.current.srcObject = remoteMediaStream;
+        }
 
-        if (callData) {
-            pc.current = new RTCPeerConnection(servers);
+        localStream.current.getTracks().forEach(track => {
+            pc.current?.addTrack(track, localStream.current!);
+        });
 
-            const remoteMediaStream = new MediaStream();
-            setRemoteStream(remoteMediaStream);
-            if (remoteVideoRef.current) {
-                remoteVideoRef.current.srcObject = remoteMediaStream;
-            }
-
-            stream.getTracks().forEach(track => {
-                pc.current?.addTrack(track, stream);
+        pc.current.ontrack = (event) => {
+            event.streams[0].getTracks().forEach(track => {
+                remoteMediaStream.addTrack(track);
             });
+        };
 
-            pc.current.ontrack = (event) => {
-                event.streams[0].getTracks().forEach(track => {
-                    remoteMediaStream.addTrack(track);
-                });
-            };
+        const callDocRef = doc(firestore, 'calls', callIdFromParams);
+        const offerCandidates = collection(callDocRef, 'offerCandidates');
+        const answerCandidates = collection(callDocRef, 'answerCandidates');
 
-            const offerCandidates = collection(callQuery, 'offerCandidates');
-            const answerCandidates = collection(callQuery, 'answerCandidates');
-
-            pc.current.onicecandidate = async (event) => {
-                if (event.candidate) {
-                    await addDoc(answerCandidates, event.candidate.toJSON());
-                }
-            };
-            
+        pc.current.onicecandidate = async (event) => {
+            if (event.candidate) {
+                await addDoc(answerCandidates, event.candidate.toJSON());
+            }
+        };
+        
+        const callData = (await getDoc(callDocRef)).data();
+        if (callData?.offer) {
             await pc.current.setRemoteDescription(new RTCSessionDescription(callData.offer));
             const answerDescription = await pc.current.createAnswer();
             await pc.current.setLocalDescription(answerDescription);
@@ -204,9 +220,10 @@ function CallPage() {
                 sdp: answerDescription.sdp,
             };
 
-            await updateDoc(callQuery, { answer });
+            await updateDoc(callDocRef, { answer });
 
-            onSnapshot(offerCandidates, (snapshot) => {
+            const unsubscribeOfferCandidates = onSnapshot(offerCandidates, (snapshot) => {
+                if (!isCallActive) return;
                 snapshot.docChanges().forEach((change) => {
                     if (change.type === 'added') {
                         let data = change.doc.data();
@@ -214,32 +231,28 @@ function CallPage() {
                     }
                 });
             });
+            return () => unsubscribeOfferCandidates();
         }
     };
     
-    // Only run setup if authUser and otherUserId are available
-    if (authUser?.uid && otherUserId) {
-      if (searchParams.get('caller')) {
-          setupCall();
-      } else {
-          answerCall();
-      }
+    let unsubscribe: (()=>void) | undefined;
+    if (searchParams.get('caller') === 'true') {
+        setupCall().then(cleanup => { unsubscribe = cleanup });
+    } else {
+        answerCall().then(cleanup => { unsubscribe = cleanup });
     }
-
-
+    
     return () => {
+        isCallActive = false;
+        if (unsubscribe) unsubscribe();
         pc.current?.close();
         pc.current = null;
-        localStream.current?.getTracks().forEach(track => track.stop());
-        localStream.current = null;
-
-        // Cleanup Firestore document
-        if (callId && searchParams.get('caller')) {
+        if (callId && searchParams.get('caller') === 'true') {
             const callDocRef = doc(firestore, 'calls', callId);
-            deleteDoc(callDocRef);
+            deleteDoc(callDocRef).catch(e => console.error("Error cleaning up call document:", e));
         }
     }
-  }, [chatId, isVideoCall, authUser?.uid, otherUserId, firestore, searchParams]);
+  }, [hasMediaPermission, authUser?.uid, otherUserId, firestore, chatId, searchParams]);
 
   const handleHangUp = () => {
     pc.current?.close();
@@ -262,7 +275,7 @@ function CallPage() {
     });
   };
   
-  const showRemoteVideo = remoteStream && remoteStream.active && remoteStream.getVideoTracks().some(t => t.readyState === 'live');
+  const showRemoteVideo = remoteStream && remoteStream.active && remoteStream.getVideoTracks().some(t => t.readyState === 'live' && !t.muted);
 
 
   return (
@@ -271,8 +284,8 @@ function CallPage() {
        <video ref={remoteVideoRef} className="w-full h-full object-cover" autoPlay playsInline />
        <div className="absolute inset-0 flex items-center justify-center bg-black/30" hidden={showRemoteVideo}>
         <div className="text-center">
-          {otherUser && <UserAvatar user={otherUser} className="w-32 h-32 mx-auto border-4 border-gray-600" />}
-          <h2 className="mt-4 text-4xl font-bold">{otherUser?.name}</h2>
+          {otherUser ? <UserAvatar user={otherUser} className="w-32 h-32 mx-auto border-4 border-gray-600" /> : <div className="w-32 h-32 rounded-full bg-gray-700 mx-auto" /> }
+          <h2 className="mt-4 text-4xl font-bold">{otherUser?.name || 'Connecting...'}</h2>
           <p className="text-lg text-gray-400">Calling...</p>
         </div>
       </div>
