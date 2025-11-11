@@ -115,7 +115,7 @@ export function ChatList({ chats, selectedChatId, onSelectChat, loggedInUser, us
                   </div>
                   <p className="text-sm text-muted-foreground truncate">{chat.lastMessage}</p>
                 </div>
-                {hasUnread && <div className="w-2.5 h-2.5 rounded-full bg-blue-500 flex-shrink-0" />}
+                {hasUnread && <div className="w-2.5 h-2.5 rounded-full bg-accent flex-shrink-0" />}
               </button>
             );
           })}
