@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useRef, useState } from 'react';
@@ -103,7 +104,7 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }:
 
       {/* Message List */}
       <ScrollArea className="flex-1" viewportRef={scrollAreaViewport}>
-        <div className="p-4 md:p-6 space-y-6">
+        <div className="p-4 md:p-6 space-y-4">
           {messages.map((message, index) => {
             const sender = users.find(u => u.id === message.senderId);
             if (!sender) return null;
