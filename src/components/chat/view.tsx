@@ -22,6 +22,7 @@ interface ChatViewProps {
   users: User[];
   loggedInUser: User;
   onSendMessage: (chatId: string, content: { text: string; attachment?: { type: 'image', url: string } }) => void;
+  callId?: string;
 }
 
 function formatLastSeen(lastSeen: Timestamp | Date | undefined) {
@@ -30,7 +31,7 @@ function formatLastSeen(lastSeen: Timestamp | Date | undefined) {
     return formatDistanceToNow(date, { addSuffix: true });
 }
 
-export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }: ChatViewProps) {
+export function ChatView({ chat, messages, users, loggedInUser, onSendMessage, callId }: ChatViewProps) {
   const [inputValue, setInputValue] = useState('');
   const scrollAreaViewport = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);

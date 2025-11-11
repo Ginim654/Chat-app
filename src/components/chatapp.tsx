@@ -1,22 +1,25 @@
+
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
 import { SidebarProvider, Sidebar, SidebarInset, SidebarTrigger, SidebarHeader, SidebarFooter, SidebarMenu, SidebarMenuItem, SidebarMenuButton } from '@/components/ui/sidebar';
 import { Button } from '@/components/ui/button';
 import { users as mockUsers } from '@/lib/data';
-import type { Chat, Message, User, FirestoreUser } from '@/lib/data';
+import type { Chat, Message, User, FirestoreUser, Call } from '@/lib/data';
 import { ChatList } from './chat/list';
 import { ChatView } from './chat/view';
 import { useAuth, useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where, addDoc, serverTimestamp, getDocs, updateDoc, doc, Timestamp, onDisconnect, setDoc } from 'firebase/firestore';
+import { collection, query, where, addDoc, serverTimestamp, getDocs, updateDoc, doc, Timestamp, onDisconnect, setDoc, onSnapshot } from 'firebase/firestore';
 import { addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import { signOut } from 'firebase/auth';
 import { AddContactDialog } from './chat/add-contact-dialog';
 import { useToast } from '@/hooks/use-toast';
 import { Settings, SettingsDialog } from './settings';
-import { Settings as SettingsIcon } from 'lucide-react';
+import { Settings as SettingsIcon, PhoneIncoming } from 'lucide-react';
 import { UserAvatar } from './chat/user-avatar';
 import { CreateGroupDialog } from './chat/create-group-dialog';
+import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from './ui/alert-dialog';
+import { useRouter } from 'next/navigation';
 
 
 export function ChatApp() {
@@ -28,10 +31,31 @@ export function ChatApp() {
   const [isAddContactOpen, setAddContactOpen] = useState(false);
   const [isSettingsOpen, setSettingsOpen] = useState(false);
   const [isCreateGroupOpen, setCreateGroupOpen] = useState(false);
+  const [incomingCall, setIncomingCall] = useState<any | null>(null);
   const { toast } = useToast();
+  const router = useRouter();
 
   const usersQuery = useMemoFirebase(() => collection(firestore, 'users'), [firestore]);
   const { data: firestoreUsers } = useCollection<FirestoreUser>(usersQuery);
+  
+    useEffect(() => {
+        if (!authUser?.uid) return;
+    
+        const callsQuery = query(collection(firestore, 'calls'), where('calleeId', '==', authUser.uid));
+        const unsubscribe = onSnapshot(callsQuery, (snapshot) => {
+          snapshot.docChanges().forEach((change) => {
+            if (change.type === 'added') {
+              const call = change.doc.data();
+              if(!call.answer) {
+                  const caller = allUsers.find(u => u.id === call.callerId);
+                  setIncomingCall({ ...call, id: change.doc.id, caller });
+              }
+            }
+          });
+        });
+    
+        return () => unsubscribe();
+      }, [authUser?.uid, firestore, allUsers]);
 
   useEffect(() => {
     if (firestoreUsers) {
@@ -105,6 +129,24 @@ export function ChatApp() {
 
   const { data: messages, isLoading: messagesLoading } = useCollection<Message>(messagesQuery);
   
+  const [callId, setCallId] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (!selectedChatId) return;
+  
+    const q = query(collection(firestore, 'calls'), where('chatId', '==', selectedChatId));
+  
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      if (!snapshot.empty) {
+        setCallId(snapshot.docs[0].id);
+      } else {
+        setCallId(undefined);
+      }
+    });
+  
+    return () => unsubscribe();
+  }, [selectedChatId, firestore]);
+
   useEffect(() => {
     if (!selectedChatId && chats && chats.length > 0) {
       const sortedChats = [...chats].sort((a, b) => {
@@ -258,6 +300,17 @@ export function ChatApp() {
 
   const selectedChat = chats?.find(chat => chat.id === selectedChatId);
   const otherUsers = allUsers.filter(u => u.id !== loggedInUserDetails.id);
+  
+  const handleAnswerCall = () => {
+    const isVideo = incomingCall.offer.sdp.includes('m=video');
+    router.push(`/call/${incomingCall.chatId}?callId=${incomingCall.id}${isVideo ? '&video=true' : ''}`);
+    setIncomingCall(null);
+  };
+  
+  const handleDeclineCall = () => {
+    // You might want to update the call document to indicate it was declined
+    setIncomingCall(null);
+  };
 
   return (
     <>
@@ -303,6 +356,7 @@ export function ChatApp() {
               users={allUsers}
               loggedInUser={loggedInUserDetails}
               onSendMessage={handleSendMessage}
+              callId={callId}
             />
           ) : (
             <div className="flex h-full items-center justify-center bg-background">
@@ -331,6 +385,24 @@ export function ChatApp() {
         users={otherUsers}
         onCreateGroup={handleCreateGroup}
     />
+    {incomingCall && (
+      <AlertDialog open onOpenChange={() => setIncomingCall(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Incoming Call</AlertDialogTitle>
+            <AlertDialogDescription>
+              {incomingCall.caller?.name || 'Someone'} is calling you.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <Button variant="destructive" onClick={handleDeclineCall}>Decline</Button>
+            <Button onClick={handleAnswerCall}>Answer</Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    )}
     </>
   );
 }
+
+    

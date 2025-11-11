@@ -48,7 +48,7 @@ function CallPage() {
   const chatRef = useMemoFirebase(() => chatId ? doc(firestore, 'chats', chatId) : null, [firestore, chatId]);
   const { data: chat } = useDoc<Chat>(chatRef);
 
-  const otherUserId = chat?.participants.find(p => p !== authUser?.uid);
+  const otherUserId = useMemo(() => chat?.participants.find(p => p !== authUser?.uid), [chat, authUser]);
   const userRef = useMemoFirebase(() => otherUserId ? doc(collection(firestore, 'users'), otherUserId) : null, [firestore, otherUserId]);
   const { data: otherFirestoreUser } = useDoc<FirestoreUser>(userRef);
 
@@ -90,8 +90,13 @@ function CallPage() {
     };
     
     const setupCall = async () => {
+        if (!authUser?.uid || !otherUserId) {
+          console.log("Waiting for user data to initialize call...");
+          return;
+        }
+        
         const stream = await startMedia();
-        if (!stream || !authUser?.uid) return;
+        if (!stream) return;
 
         pc.current = new RTCPeerConnection(servers);
         
@@ -153,8 +158,13 @@ function CallPage() {
     const answerCall = async () => {
         const stream = await startMedia();
         if (!stream || !chatId) return;
+        
+        const callIdFromParams = searchParams.get('callId');
+        if (!callIdFromParams) return;
+        setCallId(callIdFromParams);
 
-        const callQuery = doc(firestore, 'calls', chatId);
+
+        const callQuery = doc(firestore, 'calls', callIdFromParams);
         const callData = (await getDoc(callQuery)).data();
 
         if (callData) {
@@ -217,7 +227,7 @@ function CallPage() {
         pc.current?.close();
         localStream.current?.getTracks().forEach(track => track.stop());
     }
-  }, [chatId, isVideoCall, authUser, firestore]);
+  }, [chatId, isVideoCall, authUser, firestore, otherUserId, searchParams]);
 
   const handleHangUp = () => {
     pc.current?.close();
