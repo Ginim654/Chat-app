@@ -84,7 +84,7 @@ export function ChatList({ chats, selectedChatId, onSelectChat, loggedInUser, us
                   selectedChatId === chat.id 
                     ? 'bg-sidebar-accent text-sidebar-accent-foreground' 
                     : hasUnread 
-                    ? 'bg-primary/20 hover:bg-primary/30'
+                    ? 'bg-secondary hover:bg-secondary/80'
                     : 'hover:bg-sidebar-accent/50'
                 )}
                 onClick={() => onSelectChat(chat.id)}
