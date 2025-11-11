@@ -158,7 +158,7 @@ export function ChatApp() {
   const setSelectedChatId = useCallback((chatId: string | null) => {
     if (chatId && authUser?.uid) {
         const chatRef = doc(firestore, 'chats', chatId);
-        updateDocumentNonBlocking(chatRef, {
+        updateDoc(chatRef, {
             [`unreadCount.${authUser.uid}`]: 0
         });
     }
