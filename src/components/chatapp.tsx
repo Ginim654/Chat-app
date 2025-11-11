@@ -38,49 +38,47 @@ export function ChatApp() {
   const usersQuery = useMemoFirebase(() => collection(firestore, 'users'), [firestore]);
   const { data: firestoreUsers } = useCollection<FirestoreUser>(usersQuery);
   
-    useEffect(() => {
-        if (!authUser?.uid || !firestore) return;
-    
-        const callsQuery = query(
-          collection(firestore, 'calls'), 
-          where('calleeId', '==', authUser.uid),
-          where('answer', '==', null)
-        );
+  const incomingCallsQuery = useMemoFirebase(() => 
+    authUser?.uid ? query(
+        collection(firestore, 'calls'),
+        where('calleeId', '==', authUser.uid),
+        where('answer', '==', null)
+    ) : null
+  , [firestore, authUser?.uid]);
 
-        const unsubscribe = onSnapshot(callsQuery, async (snapshot) => {
-          for (const change of snapshot.docChanges()) {
-            if (change.type === 'added') {
-              const call = change.doc.data();
-              // The query now ensures answer is null, so this client-side check is redundant but safe.
-              if (call.answer) continue; 
-              
-              const callerDoc = await getDoc(doc(firestore, 'users', call.callerId));
-              if (callerDoc.exists()) {
-                  const callerData = callerDoc.data() as FirestoreUser;
-                  const caller: User = {
-                        id: callerData.id,
-                        name: callerData.name,
-                        email: callerData.email,
-                        phone: callerData.phone,
-                        avatar: callerData.avatar || { id: callerData.id, imageUrl: `https://picsum.photos/seed/${callerData.id}/200/200`, description: 'User avatar', imageHint: 'person avatar' },
-                        online: callerData.online || false,
-                        lastSeen: callerData.lastSeen
-                  };
-                  setIncomingCall({ ...call, id: change.doc.id, caller });
-              }
-            } else if (change.type === 'removed') {
-              setIncomingCall(currentCall => {
-                if (currentCall && currentCall.id === change.doc.id) {
-                  return null;
-                }
-                return currentCall;
-              });
-            }
-          }
-        });
-    
-        return () => unsubscribe();
-      }, [authUser?.uid, firestore]);
+  const { data: incomingCallsData } = useCollection<Call>(incomingCallsQuery);
+  
+  useEffect(() => {
+    const handleIncomingCall = async () => {
+      if (!incomingCallsData || incomingCallsData.length === 0) {
+        setIncomingCall(null);
+        return;
+      }
+      
+      const call = incomingCallsData[0]; // Process the first incoming call
+      if (!call || call.id === incomingCall?.id) return;
+
+      const callerDoc = await getDoc(doc(firestore, 'users', call.callerId));
+      if (callerDoc.exists()) {
+        const callerData = callerDoc.data() as FirestoreUser;
+        const caller: User = {
+          id: callerData.id,
+          name: callerData.name,
+          email: callerData.email,
+          phone: callerData.phone,
+          avatar: callerData.avatar || { id: callerData.id, imageUrl: `https://picsum.photos/seed/${callerData.id}/200/200`, description: 'User avatar', imageHint: 'person avatar' },
+          online: callerData.online || false,
+          lastSeen: callerData.lastSeen
+        };
+        setIncomingCall({ ...call, id: call.id, caller });
+      }
+    };
+    handleIncomingCall();
+
+    if (incomingCallsData && incomingCallsData.length === 0) {
+        setIncomingCall(null);
+    }
+  }, [incomingCallsData, firestore, incomingCall?.id]);
 
   useEffect(() => {
     if (firestoreUsers) {
@@ -105,7 +103,7 @@ export function ChatApp() {
   }, [firestoreUsers]);
 
   useEffect(() => {
-    if (!authUser?.uid) return;
+    if (!authUser?.uid || !firestore) return;
 
     const userStatusRef = doc(firestore, 'users', authUser.uid);
 
@@ -125,19 +123,20 @@ export function ChatApp() {
     // Set user online on initial load
     updateDoc(userStatusRef, { online: true });
 
-    // Listen for tab visibility changes
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    // Also handle window unload
-    window.addEventListener('beforeunload', () => {
+    const onUnload = () => {
         updateDoc(userStatusRef, {
             online: false,
             lastSeen: serverTimestamp(),
         });
-    });
+    };
+
+    // Listen for tab visibility changes
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('beforeunload', onUnload);
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
-      // The beforeunload cannot be reliably cleaned up, but the browser handles it.
+      window.removeEventListener('beforeunload', onUnload);
     };
   }, [authUser?.uid, firestore]);
 
@@ -460,5 +459,4 @@ export function ChatApp() {
   );
 }
 
-    
     
