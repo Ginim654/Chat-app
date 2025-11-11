@@ -120,11 +120,11 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage, c
         <div className="p-4 md:p-6 space-y-2">
           {messages.map((message, index) => {
             if (message.type === 'call') {
-                const isCurrentUser = message.senderId === loggedInUser.id;
+                const isSender = message.senderId === loggedInUser.id;
                 const callStatusText = {
                     ended: `Call ended · ${formatCallDuration(message.call?.duration || 0)}`,
-                    missed: isCurrentUser ? 'Call not answered' : 'Missed call',
-                    declined: 'Call declined',
+                    missed: isSender ? 'Call not answered' : 'Missed call',
+                    declined: isSender ? 'Call declined by user' : 'You declined the call',
                 };
                 const Icon = message.call?.status === 'missed' ? PhoneMissed : PhoneOff;
 
@@ -219,3 +219,5 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage, c
     </div>
   );
 }
+
+    

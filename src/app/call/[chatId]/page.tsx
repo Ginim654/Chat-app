@@ -39,6 +39,7 @@ function CallPage() {
   const [callId, setCallId] = useState<string | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [callStartTime, setCallStartTime] = useState<Date | null>(null);
+  const [isCallConnected, setIsCallConnected] = useState(false);
 
 
   const pc = useRef<RTCPeerConnection | null>(null);
@@ -112,7 +113,6 @@ function CallPage() {
         if (!localStream.current || !otherUserId) return;
 
         pc.current = new RTCPeerConnection(servers);
-        setCallStartTime(new Date());
         
         const remoteMediaStream = new MediaStream();
         setRemoteStream(remoteMediaStream);
@@ -123,6 +123,13 @@ function CallPage() {
         localStream.current.getTracks().forEach(track => {
             pc.current?.addTrack(track, localStream.current!);
         });
+        
+        pc.current.onconnectionstatechange = () => {
+          if (pc.current?.connectionState === 'connected') {
+            setIsCallConnected(true);
+            setCallStartTime(new Date());
+          }
+        }
 
         pc.current.ontrack = (event) => {
             event.streams[0].getTracks().forEach(track => {
@@ -184,7 +191,6 @@ function CallPage() {
         setCallId(callIdFromParams);
 
         pc.current = new RTCPeerConnection(servers);
-        setCallStartTime(new Date());
 
         const remoteMediaStream = new MediaStream();
         setRemoteStream(remoteMediaStream);
@@ -195,6 +201,13 @@ function CallPage() {
         localStream.current.getTracks().forEach(track => {
             pc.current?.addTrack(track, localStream.current!);
         });
+
+        pc.current.onconnectionstatechange = () => {
+          if (pc.current?.connectionState === 'connected') {
+            setIsCallConnected(true);
+            setCallStartTime(new Date());
+          }
+        }
 
         pc.current.ontrack = (event) => {
             event.streams[0].getTracks().forEach(track => {
@@ -277,11 +290,18 @@ function CallPage() {
   }
 
   const handleHangUp = async () => {
+    const wasConnected = !!pc.current?.currentRemoteDescription;
     pc.current?.close();
-    if(callStartTime) {
+    
+    if (wasConnected) {
         await logCall('ended');
     } else {
         await logCall('missed');
+    }
+    
+    if (callId) {
+        const callDocRef = doc(firestore, 'calls', callId);
+        await deleteDoc(callDocRef);
     }
     router.push('/');
   };
@@ -302,7 +322,7 @@ function CallPage() {
     });
   };
   
-  const showRemoteVideo = remoteStream && remoteStream.active && remoteStream.getVideoTracks().some(t => t.readyState === 'live' && !t.muted);
+  const showRemoteVideo = isCallConnected && remoteStream && remoteStream.active && remoteStream.getVideoTracks().some(t => t.readyState === 'live' && !t.muted);
 
 
   return (
@@ -313,7 +333,7 @@ function CallPage() {
         <div className="text-center">
           {otherUser ? <UserAvatar user={otherUser} className="w-32 h-32 mx-auto border-4 border-gray-600" /> : <div className="w-32 h-32 rounded-full bg-gray-700 mx-auto" /> }
           <h2 className="mt-4 text-4xl font-bold">{otherUser?.name || 'Connecting...'}</h2>
-          <p className="text-lg text-gray-400">Calling...</p>
+          <p className="text-lg text-gray-400">{isCallConnected ? 'Connected' : 'Calling...'}</p>
         </div>
       </div>
 
@@ -379,3 +399,5 @@ export default function CallPageWrapper() {
         </Suspense>
     )
 }
+
+    
