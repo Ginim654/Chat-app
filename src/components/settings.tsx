@@ -41,16 +41,22 @@ export function SettingsDialog({ isOpen, onOpenChange, user }: SettingsDialogPro
   const { toast } = useToast();
   const { theme, setTheme } = useTheme();
   const [isLoading, setIsLoading] = useState(false);
-  const [isDarkTheme, setIsDarkTheme] = useState(false);
+  const [isDarkTheme, setIsDarkTheme] = useState(theme === 'dark');
 
   useEffect(() => {
     setIsDarkTheme(theme === 'dark');
   }, [theme]);
   
-  const { register, handleSubmit, formState: { errors } } = useForm({
+  const { register, handleSubmit, reset, formState: { errors } } = useForm({
     resolver: zodResolver(settingsSchema),
     defaultValues: { name: user.name },
   });
+
+  useEffect(() => {
+    if (user) {
+      reset({ name: user.name });
+    }
+  }, [user, reset]);
 
   const handleSave = async (data: { name: string }) => {
     if (!authUser) return;
@@ -73,14 +79,11 @@ export function SettingsDialog({ isOpen, onOpenChange, user }: SettingsDialogPro
         const reader = new FileReader();
         reader.onload = (e) => {
             const newAvatarUrl = e.target?.result as string;
-            // In a real app, you would upload this to Firebase Storage and get a URL
-            // For now, we'll just optimistically update the UI and "pretend" to update firestore
             const userRef = doc(firestore, 'users', authUser.uid);
-             // This is a mock update. In a real app, you'd get the URL from storage.
             updateDocumentNonBlocking(userRef, { 'avatar.imageUrl': newAvatarUrl });
             toast({
                 title: "Profile picture updated!",
-                description: "Note: This is a preview and not saved permanently.",
+                description: "Your new picture has been saved.",
               });
         };
         reader.readAsDataURL(file);
@@ -90,7 +93,6 @@ export function SettingsDialog({ isOpen, onOpenChange, user }: SettingsDialogPro
   const handleThemeChange = (checked: boolean) => {
     const newTheme = checked ? 'dark' : 'light';
     setTheme(newTheme);
-    setIsDarkTheme(checked);
   };
 
   return (
