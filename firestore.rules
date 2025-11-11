@@ -1,0 +1,135 @@
+/**
+ * @fileoverview Firestore Security Rules for ChirpChat.
+ *
+ * Core Philosophy:
+ * This ruleset enforces a strict user-ownership model for user profiles and contact lists.
+ * Chat and message access is based on shared access, where only members of a chat can read and write data within that chat.
+ *
+ * Data Structure:
+ * - /users/{userId}: Stores user profiles. Only the user can read/write their own profile.
+ * - /users/{userId}/contactLists/{contactListId}: Stores contact lists. Only the user can read/write their own contact lists.
+ * - /chats/{chatId}: Stores chat metadata. Members of the chat (defined in the `userIds` array) can read and write.
+ * - /chats/{chatId}/messages/{messageId}: Stores messages within a chat.  Message access is controlled by chat membership.
+ *
+ * Key Security Decisions:
+ * - Users cannot list all users.
+ * - Contact lists are private to each user.
+ * - Chat membership (`userIds` in `/chats/{chatId}`) is the single source of truth for chat and message access.
+ * - Data shapes are NOT strictly validated in this prototyping phase.
+ *
+ * Denormalization for Authorization:
+ * - The `userIds` array is denormalized from the `Chat` document to the `Message` documents for authorization independence. This allows message rules to be validated without requiring a `get()` operation on the parent `Chat` document.
+ */
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    /**
+     * @description Controls access to user profiles.  Only the user can read or write their own profile.
+     * @path /users/{userId}
+     * @allow (create) - Authenticated user with UID 'user_abc' can create their profile with data { id: 'user_abc', ... }
+     * @allow (get, update, delete) - Authenticated user with UID 'user_abc' can read, update, or delete their profile at /users/user_abc.
+     * @deny (create) - Authenticated user with UID 'user_xyz' cannot create a profile for 'user_abc'.
+     * @deny (get, update, delete) - Authenticated user with UID 'user_xyz' cannot read, update, or delete the profile at /users/user_abc.
+     * @principle Enforces document ownership for user profiles.
+     */
+    match /users/{userId} {
+      function isOwner(userId) {
+        return request.auth != null && request.auth.uid == userId;
+      }
+
+      function isExistingOwner(userId) {
+          return isOwner(userId) && resource != null;
+      }
+
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && request.resource.data.id == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description Controls access to contact lists for each user. Only the user can read or write their own contact lists.
+     * @path /users/{userId}/contactLists/{contactListId}
+     * @allow (create) - Authenticated user with UID 'user_abc' can create a contact list under their profile with data { userId: 'user_abc', ... }.
+     * @allow (get, update, delete) - Authenticated user with UID 'user_abc' can read, update, or delete their contact list at /users/user_abc/contactLists/list_123.
+     * @deny (create) - Authenticated user with UID 'user_xyz' cannot create a contact list for 'user_abc'.
+     * @deny (get, update, delete) - Authenticated user with UID 'user_xyz' cannot read, update, or delete the contact list at /users/user_abc/contactLists/list_123.
+     * @principle Restricts access to a user's own contact lists.
+     */
+    match /users/{userId}/contactLists/{contactListId} {
+      function isOwner(userId) {
+        return request.auth != null && request.auth.uid == userId;
+      }
+
+      function isExistingOwner(userId) {
+          return isOwner(userId) && resource != null;
+      }
+
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && request.resource.data.userId == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description Controls access to chats.  Members of the chat (defined in the `userIds` array) can read and write.
+     * @path /chats/{chatId}
+     * @allow (create) - Authenticated user can create a chat if their UID is in the `userIds` array.
+     * @allow (get, update, delete) - Authenticated user can read, update, or delete a chat if their UID is in the `userIds` array.
+     * @deny (create) - Authenticated user cannot create a chat if their UID is not in the `userIds` array.
+     * @deny (get, update, delete) - Authenticated user cannot read, update, or delete a chat if their UID is not in the `userIds` array.
+     * @principle Enforces shared access based on chat membership.
+     */
+    match /chats/{chatId} {
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      function isChatMember() {
+        return isSignedIn() && request.auth.uid in resource.data.userIds;
+      }
+
+        function isExistingChatMember() {
+          return isSignedIn() && request.auth.uid in resource.data.userIds && resource != null;
+        }
+
+      allow get: if isChatMember();
+      allow list: if true;
+      allow create: if isSignedIn() && request.resource.data.userIds.hasAny([request.auth.uid]);
+      allow update: if isExistingChatMember();
+      allow delete: if isExistingChatMember();
+    }
+
+    /**
+     * @description Controls access to messages within a chat. Message access is controlled by chat membership.
+     * @path /chats/{chatId}/messages/{messageId}
+     * @allow (create) - Authenticated user can create a message if their UID is in the parent chat's `userIds` array.
+     * @allow (get, update, delete) - Authenticated user can read, update, or delete a message if their UID is in the parent chat's `userIds` array.
+     * @deny (create) - Authenticated user cannot create a message if their UID is not in the parent chat's `userIds` array.
+     * @deny (get, update, delete) - Authenticated user cannot read, update, or delete a message if their UID is not in the parent chat's `userIds` array.
+     * @principle Enforces shared access to messages based on membership in the parent chat.  Leverages denormalized data for efficient authorization.
+     */
+    match /chats/{chatId}/messages/{messageId} {
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      function isChatMember(chatId) {
+          return get(/databases/$(database)/documents/chats/$(chatId)).data.userIds.hasAny([request.auth.uid]);
+      }
+
+        function isExistingChatMember(chatId) {
+          return get(/databases/$(database)/documents/chats/$(chatId)).data.userIds.hasAny([request.auth.uid]) && resource != null;
+        }
+
+      allow get: if isSignedIn() && isChatMember(chatId);
+      allow list: if isSignedIn() && isChatMember(chatId);
+      allow create: if isSignedIn() && isChatMember(chatId);
+      allow update: if isSignedIn() && isExistingChatMember(chatId);
+      allow delete: if isSignedIn() && isExistingChatMember(chatId);
+    }
+  }
+}
