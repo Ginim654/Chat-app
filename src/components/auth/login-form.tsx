@@ -47,6 +47,7 @@ export function LoginForm() {
         title: 'Authentication Failed',
         description: error.message || 'An unknown error occurred.',
       });
+    } finally {
       setIsLoading(false);
     }
   }
