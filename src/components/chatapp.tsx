@@ -8,7 +8,7 @@ import type { Chat, Message, User, FirestoreUser } from '@/lib/data';
 import { ChatList } from './chat/list';
 import { ChatView } from './chat/view';
 import { useAuth, useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where, addDoc, serverTimestamp, getDocs, updateDoc, doc, Timestamp } from 'firebase/firestore';
+import { collection, query, where, addDoc, serverTimestamp, getDocs, updateDoc, doc, Timestamp, onDisconnect, setDoc } from 'firebase/firestore';
 import { addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import { signOut } from 'firebase/auth';
 import { AddContactDialog } from './chat/add-contact-dialog';
@@ -42,8 +42,9 @@ export function ChatApp() {
                 name: fUser.name,
                 email: fUser.email,
                 phone: fUser.phone,
-                avatar: mockUser?.avatar || { id: fUser.id, imageUrl: `https://picsum.photos/seed/${fUser.id}/200/200`, description: 'User avatar', imageHint: 'person avatar' },
-                online: true, // Presence should be handled separately
+                avatar: fUser.avatar || mockUser?.avatar || { id: fUser.id, imageUrl: `https://picsum.photos/seed/${fUser.id}/200/200`, description: 'User avatar', imageHint: 'person avatar' },
+                online: fUser.online,
+                lastSeen: fUser.lastSeen,
             };
         });
         setAllUsers(prevUsers => {
@@ -53,6 +54,43 @@ export function ChatApp() {
         });
     }
   }, [firestoreUsers]);
+
+  useEffect(() => {
+    if (!authUser?.uid) return;
+
+    const userStatusRef = doc(firestore, 'users', authUser.uid);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        updateDoc(userStatusRef, {
+            online: false,
+            lastSeen: serverTimestamp(),
+        });
+      } else {
+        updateDoc(userStatusRef, {
+            online: true,
+        });
+      }
+    };
+
+    // Set user online on initial load
+    updateDoc(userStatusRef, { online: true });
+
+    // Listen for tab visibility changes
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    // Also handle window unload
+    window.addEventListener('beforeunload', () => {
+        updateDoc(userStatusRef, {
+            online: false,
+            lastSeen: serverTimestamp(),
+        });
+    });
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      // The beforeunload cannot be reliably cleaned up, but the browser handles it.
+    };
+  }, [authUser?.uid, firestore]);
 
 
   const chatsQuery = useMemoFirebase(() => 
@@ -107,7 +145,7 @@ export function ChatApp() {
      if (foundUser) return foundUser;
      
      // Fallback if user is not in the list yet
-     return { id: authUser.uid, name: authUser.displayName || authUser.email || 'New User', email: authUser.email!, phone: authUser.phoneNumber, avatar: { id: authUser.uid, imageUrl: `https://picsum.photos/seed/${authUser.uid}/200/200`, description: 'New user avatar', imageHint: 'person avatar' }, online: true };
+     return { id: authUser.uid, name: authUser.displayName || authUser.email || 'New User', email: authUser.email!, phone: authUser.phoneNumber, avatar: { id: authUser.uid, imageUrl: `https://picsum.photos/seed/${authUser.uid}/200/200`, description: 'New user avatar', imageHint: 'person avatar' }, online: true, lastSeen: serverTimestamp() as Timestamp };
   }, [authUser, allUsers]);
 
   const handleAddContact = async (phone: string) => {

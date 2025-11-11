@@ -9,6 +9,7 @@ export type User = {
   phone: string | null;
   avatar: ImagePlaceholder;
   online: boolean;
+  lastSeen?: Timestamp | Date;
 };
 
 // Represents the user structure in Firestore
@@ -18,6 +19,9 @@ export type FirestoreUser = {
   email: string | null;
   phone: string | null;
   createdAt: Timestamp;
+  avatar?: ImagePlaceholder;
+  online?: boolean;
+  lastSeen?: Timestamp;
 }
 
 export type Message = {

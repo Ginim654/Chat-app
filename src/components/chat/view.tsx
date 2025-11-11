@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import { ClientTimestamp } from './timestamp';
 import Image from 'next/image';
 import type { Timestamp } from 'firebase/firestore';
+import { formatDistanceToNow } from 'date-fns';
 
 interface ChatViewProps {
   chat: Chat;
@@ -19,6 +20,12 @@ interface ChatViewProps {
   users: User[];
   loggedInUser: User;
   onSendMessage: (chatId: string, content: { text: string; attachment?: { type: 'image', url: string } }) => void;
+}
+
+function formatLastSeen(lastSeen: Timestamp | Date | undefined) {
+    if (!lastSeen) return 'a long time ago';
+    const date = lastSeen instanceof Date ? lastSeen : lastSeen.toDate();
+    return formatDistanceToNow(date, { addSuffix: true });
 }
 
 export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }: ChatViewProps) {
@@ -29,14 +36,21 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }:
   const getChatDetails = () => {
     if (chat.type === 'group') {
       const participantDetails = chat.participants.map(pId => users.find(u => u.id === pId)).filter(Boolean) as User[];
-      return { name: chat.name!, description: `${participantDetails.length} members`, participants: participantDetails };
+      return { name: chat.name!, description: `${participantDetails.length} members`, participants: participantDetails, onlineStatus: null };
     }
     const otherUserId = chat.participants.find(p => p !== loggedInUser.id);
     const otherUser = users.find(u => u.id === otherUserId);
-    return { name: otherUser?.name || 'Unknown', description: otherUser?.online ? 'Online' : 'Offline', participants: [otherUser].filter(Boolean) as User[] };
+    
+    const onlineStatus = otherUser 
+      ? otherUser.online 
+        ? 'Online' 
+        : `last seen ${formatLastSeen(otherUser.lastSeen)}`
+      : 'Offline';
+
+    return { name: otherUser?.name || 'Unknown', description: otherUser?.online ? 'Online' : 'Offline', participants: [otherUser].filter(Boolean) as User[], onlineStatus };
   };
 
-  const { name, description, participants } = getChatDetails();
+  const { name, description, participants, onlineStatus } = getChatDetails();
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -78,7 +92,7 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }:
           </div>
           <div>
             <h2 className="text-lg font-semibold">{name}</h2>
-            <p className="text-sm text-muted-foreground">{description}</p>
+            <p className="text-sm text-muted-foreground">{onlineStatus || description}</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
