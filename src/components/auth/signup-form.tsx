@@ -45,12 +45,14 @@ export function SignupForm() {
   useEffect(() => {
     if (!auth || !recaptchaWrapperRef.current) return;
     
-    // Initialize reCAPTCHA verifier only once when component mounts
     if (!window.recaptchaVerifier) {
+      // Important: The container element must be visible.
+      // It can be hidden via CSS (e.g., opacity: 0; position: absolute; z-index: -1),
+      // but it must have dimensions and be in the DOM.
       window.recaptchaVerifier = new RecaptchaVerifier(auth, recaptchaWrapperRef.current, {
         'size': 'invisible',
         'callback': (response: any) => {
-          // reCAPTCHA solved.
+          // reCAPTCHA solved, allow signInWithPhoneNumber.
         }
       });
     }
@@ -94,14 +96,13 @@ export function SignupForm() {
         description: `An OTP has been sent to ${values.phone}.`,
       });
     } catch (error: any) {
-      // Reset reCAPTCHA on error
-      if (window.recaptchaVerifier) {
-        window.recaptchaVerifier.clear();
-      }
+      // Resetting the verifier can be complex. Often, it's better to let the user retry.
+      // If you must reset, you might need to re-render the verifier completely.
+      console.error("Phone sign-in error:", error);
       toast({
         variant: 'destructive',
         title: 'Sign Up Failed',
-        description: error.message || 'Could not send OTP.',
+        description: error.message || 'Could not send OTP. Please check the phone number and try again.',
       });
     } finally {
       setIsLoading(false);
@@ -117,9 +118,10 @@ export function SignupForm() {
             description: "Please request a new OTP.",
         });
         setIsLoading(false);
-        setOtpSent(false); // Go back to phone number entry
+        setOtpSent(false);
         return;
     }
+
     setIsLoading(true);
     try {
       const userCredential = await confirmationResult.confirm(values.otp);
@@ -127,9 +129,9 @@ export function SignupForm() {
 
       await setDoc(doc(firestore, 'users', user.uid), {
         id: user.uid,
-        username: user.phoneNumber, // Using phone number as username
+        username: user.phoneNumber,
         name: user.phoneNumber || 'New User',
-        email: user.email, // Will be null for phone auth
+        email: user.email, 
         phone: user.phoneNumber,
         createdAt: serverTimestamp(),
       });
