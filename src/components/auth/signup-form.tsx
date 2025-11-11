@@ -94,6 +94,7 @@ export function SignupForm() {
         id: user.uid,
         name: user.phoneNumber || 'New User',
         email: user.email, // Will be null for phone auth
+        phone: user.phoneNumber,
         createdAt: serverTimestamp(),
       });
     } catch (error: any) {

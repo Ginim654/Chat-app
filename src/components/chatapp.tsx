@@ -35,6 +35,7 @@ export function ChatApp() {
                 id: fUser.id,
                 name: fUser.name,
                 email: fUser.email,
+                phone: fUser.phone,
                 avatar: mockUser?.avatar || { id: fUser.id, imageUrl: `https://picsum.photos/seed/${fUser.id}/200/200`, description: 'User avatar', imageHint: 'person avatar' },
                 online: true, // Presence should be handled separately
             };
@@ -100,21 +101,21 @@ export function ChatApp() {
      if (foundUser) return foundUser;
      
      // Fallback if user is not in the list yet
-     return { id: loggedInUser.uid, name: loggedInUser.email || 'New User', email: loggedInUser.email!, avatar: { id: loggedInUser.uid, imageUrl: `https://picsum.photos/seed/${loggedInUser.uid}/200/200`, description: 'New user avatar', imageHint: 'person avatar' }, online: true };
+     return { id: loggedInUser.uid, name: loggedInUser.phoneNumber || 'New User', email: loggedInUser.email!, phone: loggedInUser.phoneNumber!, avatar: { id: loggedInUser.uid, imageUrl: `https://picsum.photos/seed/${loggedInUser.uid}/200/200`, description: 'New user avatar', imageHint: 'person avatar' }, online: true };
   }, [loggedInUser, allUsers]);
 
-  const handleAddContact = async (email: string) => {
-    if (!loggedInUser || !email) return;
+  const handleAddContact = async (phone: string) => {
+    if (!loggedInUser || !phone) return;
 
     const usersRef = collection(firestore, 'users');
-    const q = query(usersRef, where("email", "==", email));
+    const q = query(usersRef, where("phone", "==", phone));
     const querySnapshot = await getDocs(q);
 
     if (querySnapshot.empty) {
       toast({
         variant: "destructive",
         title: "User not found",
-        description: `No user found with the email: ${email}`,
+        description: `No user found with the phone number: ${phone}`,
       });
       return;
     }
