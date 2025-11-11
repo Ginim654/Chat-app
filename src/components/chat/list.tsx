@@ -81,8 +81,11 @@ export function ChatList({ chats, selectedChatId, onSelectChat, loggedInUser, us
                 key={chat.id}
                 className={cn(
                   'w-full text-left p-3 flex items-center gap-4 rounded-lg transition-colors',
-                  selectedChatId === chat.id ? 'bg-sidebar-accent text-sidebar-accent-foreground' : 'hover:bg-sidebar-accent/50',
-                  hasUnread && selectedChatId !== chat.id && 'bg-primary/10'
+                  selectedChatId === chat.id 
+                    ? 'bg-sidebar-accent text-sidebar-accent-foreground' 
+                    : hasUnread 
+                    ? 'bg-primary/20 hover:bg-primary/30'
+                    : 'hover:bg-sidebar-accent/50'
                 )}
                 onClick={() => onSelectChat(chat.id)}
               >
@@ -103,7 +106,7 @@ export function ChatList({ chats, selectedChatId, onSelectChat, loggedInUser, us
                 )}
                 <div className="flex-1 truncate">
                   <div className="flex items-center justify-between">
-                    <p className={cn("font-semibold", hasUnread && "text-primary")}>{name}</p>
+                    <p className={cn("font-semibold", hasUnread && "font-bold")}>{name}</p>
                     {chat.lastMessageTimestamp && (
                       <p className="text-xs text-muted-foreground">
                         {formatDistanceToNow(chat.lastMessageTimestamp.toDate(), { addSuffix: true })}
