@@ -45,14 +45,16 @@ export function SignupForm() {
   useEffect(() => {
     if (!auth || !recaptchaWrapperRef.current) return;
     
+    // Check if the verifier has already been initialized to avoid re-creating it.
     if (!window.recaptchaVerifier) {
-      // Important: The container element must be visible.
-      // It can be hidden via CSS (e.g., opacity: 0; position: absolute; z-index: -1),
-      // but it must have dimensions and be in the DOM.
+      // The container element must be visible in the DOM.
+      // It can be hidden with CSS (e.g., opacity: 0, position: absolute),
+      // but it must have dimensions and be part of the layout.
       window.recaptchaVerifier = new RecaptchaVerifier(auth, recaptchaWrapperRef.current, {
         'size': 'invisible',
         'callback': (response: any) => {
-          // reCAPTCHA solved, allow signInWithPhoneNumber.
+          // reCAPTCHA solved, allows signInWithPhoneNumber.
+          // This callback is often used for automatic verification.
         }
       });
     }
@@ -81,7 +83,7 @@ export function SignupForm() {
         toast({
             variant: "destructive",
             title: "reCAPTCHA not initialized",
-            description: "Please try again.",
+            description: "Please refresh the page and try again.",
         });
         setIsLoading(false);
         return;
@@ -96,8 +98,6 @@ export function SignupForm() {
         description: `An OTP has been sent to ${values.phone}.`,
       });
     } catch (error: any) {
-      // Resetting the verifier can be complex. Often, it's better to let the user retry.
-      // If you must reset, you might need to re-render the verifier completely.
       console.error("Phone sign-in error:", error);
       toast({
         variant: 'destructive',
@@ -118,7 +118,7 @@ export function SignupForm() {
             description: "Please request a new OTP.",
         });
         setIsLoading(false);
-        setOtpSent(false);
+        setOtpSent(false); // Go back to phone number entry
         return;
     }
 
@@ -127,24 +127,26 @@ export function SignupForm() {
       const userCredential = await confirmationResult.confirm(values.otp);
       const user = userCredential.user;
 
+      // Create a user profile in Firestore
       await setDoc(doc(firestore, 'users', user.uid), {
         id: user.uid,
-        username: user.phoneNumber,
-        name: user.phoneNumber || 'New User',
+        username: user.phoneNumber, // Use phone number as initial username
+        name: user.phoneNumber || 'New User', // Use phone number as initial name
         email: user.email, 
         phone: user.phoneNumber,
         createdAt: serverTimestamp(),
       });
+
       toast({
         title: "Sign Up Successful!",
-        description: "You have successfully signed up.",
+        description: "You have successfully signed up and are being logged in.",
       });
-      // onAuthStateChanged will handle the redirect
+      // The onAuthStateChanged listener in the provider will handle the redirect/UI update
     } catch (error: any) {
       toast({
         variant: 'destructive',
         title: 'OTP Verification Failed',
-        description: error.message || 'An unknown error occurred.',
+        description: error.message || 'The OTP was incorrect. Please try again.',
       });
     } finally {
         setIsLoading(false);
@@ -153,7 +155,9 @@ export function SignupForm() {
 
   return (
     <div>
+        {/* This div is the anchor for the invisible reCAPTCHA */}
         <div ref={recaptchaWrapperRef}></div>
+
         {!otpSent ? (
             <Form {...phoneForm}>
             <form onSubmit={phoneForm.handleSubmit(onPhoneSubmit)} className="space-y-4">
