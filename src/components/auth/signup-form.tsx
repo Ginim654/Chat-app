@@ -67,11 +67,7 @@ export function SignupForm() {
           }));
       });
 
-      toast({
-        title: "Sign Up Successful!",
-        description: "You have successfully created an account.",
-      });
-      // onAuthStateChanged will handle the redirect to the chat app
+      // Let onAuthStateChanged handle the redirect
     } catch (error: any) {
       toast({
         variant: 'destructive',

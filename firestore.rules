@@ -100,12 +100,8 @@ service cloud.firestore {
           return isSignedIn() && resource != null && request.auth.uid in resource.data.userIds;
       }
       
-      function isRequestingOwnChats() {
-        return request.auth.uid == request.query.get('where')[2];
-      }
-
       allow get: if isExistingChatMember();
-      allow list: if isSignedIn() && isRequestingOwnChats();
+      allow list: if isSignedIn();
       allow create: if isNewChatMember();
       allow update: if isExistingChatMember();
       allow delete: if isExistingChatMember();
