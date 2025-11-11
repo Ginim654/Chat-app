@@ -160,6 +160,9 @@
         "calleeId": {
           "type": "string"
         },
+        "chatId": {
+            "type": "string"
+        },
         "offer": {
           "type": "object",
           "properties": {
@@ -172,7 +175,8 @@
           "properties": {
             "type": { "type": "string" },
             "sdp": { "type": "string" }
-          }
+          },
+          "nullable": true
         }
       }
     },

@@ -41,13 +41,18 @@ export function ChatApp() {
     useEffect(() => {
         if (!authUser?.uid) return;
     
-        const callsQuery = query(collection(firestore, 'calls'), where('calleeId', '==', authUser.uid));
+        const callsQuery = query(
+          collection(firestore, 'calls'), 
+          where('calleeId', '==', authUser.uid),
+          where('answer', '==', null)
+        );
+
         const unsubscribe = onSnapshot(callsQuery, async (snapshot) => {
           for (const change of snapshot.docChanges()) {
             if (change.type === 'added') {
               const call = change.doc.data();
-              if(!call.answer) {
-                  const callerDoc = await getDoc(doc(firestore, 'users', call.callerId));
+              const callerDoc = await getDoc(doc(firestore, 'users', call.callerId));
+              if (callerDoc.exists()) {
                   const callerData = callerDoc.data() as FirestoreUser;
                   const caller: User = {
                         id: callerData.id,
