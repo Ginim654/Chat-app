@@ -17,7 +17,7 @@ import { useAuth, useFirestore } from '@/firebase';
 import { RecaptchaVerifier, signInWithPhoneNumber, ConfirmationResult } from 'firebase/auth';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 
 const phoneFormSchema = z.object({
   phone: z.string().min(10, { message: 'Please enter a valid phone number.' }),
@@ -42,6 +42,21 @@ export function SignupForm() {
   const [otpSent, setOtpSent] = useState(false);
   const recaptchaWrapperRef = useRef<HTMLDivElement>(null);
 
+  useEffect(() => {
+    if (!auth || !recaptchaWrapperRef.current) return;
+    
+    // Initialize reCAPTCHA verifier only once when component mounts
+    if (!window.recaptchaVerifier) {
+      window.recaptchaVerifier = new RecaptchaVerifier(auth, recaptchaWrapperRef.current, {
+        'size': 'invisible',
+        'callback': (response: any) => {
+          // reCAPTCHA solved.
+        }
+      });
+    }
+  }, [auth]);
+
+
   const phoneForm = useForm<z.infer<typeof phoneFormSchema>>({
     resolver: zodResolver(phoneFormSchema),
     defaultValues: {
@@ -56,23 +71,8 @@ export function SignupForm() {
     },
   });
 
-  const setupRecaptcha = () => {
-    if (!auth || !recaptchaWrapperRef.current) return;
-    if (window.recaptchaVerifier) {
-      // If it exists, clear previous instance
-      window.recaptchaVerifier.clear();
-    }
-    window.recaptchaVerifier = new RecaptchaVerifier(auth, recaptchaWrapperRef.current, {
-      'size': 'invisible',
-      'callback': (response: any) => {
-        // reCAPTCHA solved, allow signInWithPhoneNumber.
-      }
-    });
-  }
-
   async function onPhoneSubmit(values: z.infer<typeof phoneFormSchema>) {
     setIsLoading(true);
-    setupRecaptcha();
     
     const appVerifier = window.recaptchaVerifier;
     if (!appVerifier) {
@@ -99,9 +99,6 @@ export function SignupForm() {
         title: 'Sign Up Failed',
         description: error.message || 'Could not send OTP.',
       });
-       if (window.recaptchaVerifier) {
-        window.recaptchaVerifier.clear();
-      }
     } finally {
       setIsLoading(false);
     }
@@ -115,6 +112,8 @@ export function SignupForm() {
             title: "Verification session expired",
             description: "Please request a new OTP.",
         });
+        setIsLoading(false);
+        setOtpSent(false); // Go back to phone number entry
         return;
     }
     setIsLoading(true);
@@ -134,6 +133,7 @@ export function SignupForm() {
         title: "Sign Up Successful!",
         description: "You have successfully signed up.",
       });
+      // onAuthStateChanged will handle the redirect
     } catch (error: any) {
       toast({
         variant: 'destructive',
