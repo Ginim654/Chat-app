@@ -50,7 +50,7 @@ service cloud.firestore {
       allow get: if isOwner(userId);
       allow list: if isSignedIn();
       allow create: if isOwner(userId) && request.resource.data.id == userId;
-      allow update: if isOwner(userId) && request.resource.data.userId == resource.data.userId;
+      allow update: if isOwner(userId) && request.resource.data.id == resource.data.id;
       allow delete: if isExistingOwner(userId);
     }
 
@@ -106,7 +106,7 @@ service cloud.firestore {
       }
       
       allow get: if isExistingChatMember();
-      allow list: if isSignedIn() && request.auth.uid == request.query.get('where')[2];
+      allow list: if request.auth != null && request.query.where.size() == 1 && request.query.where[0] == ['userIds', 'array-contains', request.auth.uid];
       allow create: if isNewChatMember();
       allow update: if isExistingChatMember();
       allow delete: if isExistingChatMember();
