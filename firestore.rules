@@ -97,7 +97,8 @@ service cloud.firestore {
         }
 
       allow get: if isChatMember();
-      allow list: if true;
+      // Allow a user to query for chats they are a member of.
+      allow list: if isSignedIn() && request.query.where.get('userIds', ['array-contains']) == request.auth.uid;
       allow create: if isSignedIn() && request.resource.data.userIds.hasAny([request.auth.uid]);
       allow update: if isExistingChatMember();
       allow delete: if isExistingChatMember();
@@ -126,10 +127,4 @@ service cloud.firestore {
         }
 
       allow get: if isSignedIn() && isChatMember(chatId);
-      allow list: if isSignedIn() && isChatMember(chatId);
-      allow create: if isSignedIn() && isChatMember(chatId);
-      allow update: if isSignedIn() && isExistingChatMember(chatId);
-      allow delete: if isSignedIn() && isExistingChatMember(chatId);
-    }
-  }
-}
+      allow list: if isSignedIn() && isChatMember(ch
