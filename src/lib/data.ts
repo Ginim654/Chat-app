@@ -13,7 +13,7 @@ export type Message = {
   chatId: string;
   senderId: string;
   text: string;
-  timestamp: Date;
+  timestamp: Date | string;
 };
 
 export type Chat = {
@@ -23,7 +23,7 @@ export type Chat = {
   participants: string[];
   avatar?: ImagePlaceholder;
   lastMessage?: string;
-  lastMessageTimestamp?: Date;
+  lastMessageTimestamp?: Date | string;
 };
 
 const findImage = (id: string): ImagePlaceholder => {
@@ -46,6 +46,8 @@ export const users: User[] = [
 
 export const loggedInUser = users[0];
 
+const now = new Date();
+
 export const chats: Chat[] = [
   {
     id: 'chat1',
@@ -54,21 +56,21 @@ export const chats: Chat[] = [
     participants: ['user1', 'user2', 'user4', 'user6'],
     avatar: findImage('group1'),
     lastMessage: 'Sounds good to me!',
-    lastMessageTimestamp: new Date(Date.now() - 1000 * 60 * 5),
+    lastMessageTimestamp: new Date(now.getTime() - 1000 * 60 * 5).toISOString(),
   },
   {
     id: 'chat2',
     type: 'direct',
     participants: ['user1', 'user2'],
     lastMessage: 'Hey, are you free for a call tomorrow?',
-    lastMessageTimestamp: new Date(Date.now() - 1000 * 60 * 30),
+    lastMessageTimestamp: new Date(now.getTime() - 1000 * 60 * 30).toISOString(),
   },
   {
     id: 'chat3',
     type: 'direct',
     participants: ['user1', 'user3'],
     lastMessage: 'Can you send me the report?',
-    lastMessageTimestamp: new Date(Date.now() - 1000 * 60 * 60 * 2),
+    lastMessageTimestamp: new Date(now.getTime() - 1000 * 60 * 60 * 2).toISOString(),
   },
   {
     id: 'chat4',
@@ -77,21 +79,21 @@ export const chats: Chat[] = [
     participants: ['user1', 'user3', 'user4', 'user5'],
     avatar: findImage('group2'),
     lastMessage: 'Let\'s sync up at 3 PM.',
-    lastMessageTimestamp: new Date(Date.now() - 1000 * 60 * 60 * 8),
+    lastMessageTimestamp: new Date(now.getTime() - 1000 * 60 * 60 * 8).toISOString(),
   },
   {
     id: 'chat5',
     type: 'direct',
     participants: ['user1', 'user5'],
     lastMessage: 'Happy birthday! 🎉',
-    lastMessageTimestamp: new Date(Date.now() - 1000 * 60 * 60 * 24),
+    lastMessageTimestamp: new Date(now.getTime() - 1000 * 60 * 60 * 24).toISOString(),
   },
   {
     id: 'chat6',
     type: 'direct',
     participants: ['user1', 'user6'],
     lastMessage: 'I shared the files with you.',
-    lastMessageTimestamp: new Date(Date.now() - 1000 * 60 * 60 * 24 * 2),
+    lastMessageTimestamp: new Date(now.getTime() - 1000 * 60 * 60 * 24 * 2).toISOString(),
   },
 ];
 
@@ -101,41 +103,41 @@ export const messages: Message[] = [
     chatId: 'chat1',
     senderId: 'user2',
     text: 'Hey everyone! Are we still on for the weekend trip?',
-    timestamp: new Date(Date.now() - 1000 * 60 * 10),
+    timestamp: new Date(now.getTime() - 1000 * 60 * 10).toISOString(),
   },
   {
     id: 'msg2',
     chatId: 'chat1',
     senderId: 'user4',
     text: 'Yes! I\'m so excited. I\'ve already packed my bags. 🎒',
-    timestamp: new Date(Date.now() - 1000 * 60 * 8),
+    timestamp: new Date(now.getTime() - 1000 * 60 * 8).toISOString(),
   },
   {
     id: 'msg3',
     chatId: 'chat1',
     senderId: 'user1',
     text: 'Great! I\'ll be driving. Anyone need a ride?',
-    timestamp: new Date(Date.now() - 1000 * 60 * 6),
+    timestamp: new Date(now.getTime() - 1000 * 60 * 6).toISOString(),
   },
   {
     id: 'msg4',
     chatId: 'chat1',
     senderId: 'user6',
     text: 'Sounds good to me!',
-    timestamp: new Date(Date.now() - 1000 * 60 * 5),
+    timestamp: new Date(now.getTime() - 1000 * 60 * 5).toISOString(),
   },
   {
     id: 'msg5',
     chatId: 'chat2',
     senderId: 'user2',
     text: 'Hey, are you free for a call tomorrow?',
-    timestamp: new Date(Date.now() - 1000 * 60 * 30),
+    timestamp: new Date(now.getTime() - 1000 * 60 * 30).toISOString(),
   },
   {
     id: 'msg6',
     chatId: 'chat3',
     senderId: 'user3',
     text: 'Can you send me the report?',
-    timestamp: new Date(Date.now() - 1000 * 60 * 60 * 2),
+    timestamp: new Date(now.getTime() - 1000 * 60 * 60 * 2).toISOString(),
   },
 ];

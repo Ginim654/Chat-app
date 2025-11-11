@@ -94,7 +94,7 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }:
                   {!isCurrentUser && showAvatar && <p className="text-xs font-semibold mb-1 text-accent">{sender.name}</p>}
                   <p className="text-sm whitespace-pre-wrap">{message.text}</p>
                   <p className="absolute -bottom-5 text-[10px] text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity">
-                    {format(message.timestamp, 'p')}
+                    {format(new Date(message.timestamp), 'p')}
                   </p>
                 </div>
               </div>

@@ -34,7 +34,11 @@ export function ChatList({ chats, selectedChatId, onSelectChat, loggedInUser, us
   const filteredChats = chats.filter(chat => {
     const { name } = getChatDetails(chat);
     return name.toLowerCase().includes(search.toLowerCase());
-  }).sort((a, b) => (b.lastMessageTimestamp?.getTime() || 0) - (a.lastMessageTimestamp?.getTime() || 0));
+  }).sort((a, b) => {
+      const timeA = a.lastMessageTimestamp ? new Date(a.lastMessageTimestamp).getTime() : 0;
+      const timeB = b.lastMessageTimestamp ? new Date(b.lastMessageTimestamp).getTime() : 0;
+      return timeB - timeA;
+  });
 
   return (
     <div className="flex flex-col h-full bg-sidebar">
@@ -87,7 +91,7 @@ export function ChatList({ chats, selectedChatId, onSelectChat, loggedInUser, us
                     <p className="font-semibold">{name}</p>
                     {chat.lastMessageTimestamp && (
                       <p className="text-xs text-muted-foreground">
-                        {formatDistanceToNow(chat.lastMessageTimestamp, { addSuffix: true })}
+                        {formatDistanceToNow(new Date(chat.lastMessageTimestamp), { addSuffix: true })}
                       </p>
                     )}
                   </div>
