@@ -14,6 +14,7 @@ import { ClientTimestamp } from './timestamp';
 import Image from 'next/image';
 import type { Timestamp } from 'firebase/firestore';
 import { formatDistanceToNow } from 'date-fns';
+import Link from 'next/link';
 
 interface ChatViewProps {
   chat: Chat;
@@ -97,14 +98,18 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }:
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="icon"><Phone className="w-5 h-5" /></Button>
-          <Button variant="ghost" size="icon"><Video className="w-5 h-5" /></Button>
+            <Link href={`/call/${chat.id}`} passHref>
+              <Button variant="ghost" size="icon"><Phone className="w-5 h-5" /></Button>
+            </Link>
+            <Link href={`/call/${chat.id}?video=true`} passHref>
+              <Button variant="ghost" size="icon"><Video className="w-5 h-5" /></Button>
+            </Link>
         </div>
       </div>
 
       {/* Message List */}
       <ScrollArea className="flex-1" viewportRef={scrollAreaViewport}>
-        <div className="p-4 md:p-6 space-y-4">
+        <div className="p-4 md:p-6 space-y-2">
           {messages.map((message, index) => {
             const sender = users.find(u => u.id === message.senderId);
             if (!sender) return null;
