@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -41,6 +41,11 @@ export function SettingsDialog({ isOpen, onOpenChange, user }: SettingsDialogPro
   const { toast } = useToast();
   const { theme, setTheme } = useTheme();
   const [isLoading, setIsLoading] = useState(false);
+  const [isDarkTheme, setIsDarkTheme] = useState(false);
+
+  useEffect(() => {
+    setIsDarkTheme(theme === 'dark');
+  }, [theme]);
   
   const { register, handleSubmit, formState: { errors } } = useForm({
     resolver: zodResolver(settingsSchema),
@@ -80,6 +85,12 @@ export function SettingsDialog({ isOpen, onOpenChange, user }: SettingsDialogPro
         };
         reader.readAsDataURL(file);
     }
+  };
+
+  const handleThemeChange = (checked: boolean) => {
+    const newTheme = checked ? 'dark' : 'light';
+    setTheme(newTheme);
+    setIsDarkTheme(checked);
   };
 
   return (
@@ -123,8 +134,8 @@ export function SettingsDialog({ isOpen, onOpenChange, user }: SettingsDialogPro
                    </DialogDescription>
               </div>
               <Switch
-                checked={theme === 'dark'}
-                onCheckedChange={(checked) => setTheme(checked ? 'dark' : 'light')}
+                checked={isDarkTheme}
+                onCheckedChange={handleThemeChange}
               />
           </div>
           
