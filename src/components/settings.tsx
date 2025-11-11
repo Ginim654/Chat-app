@@ -20,11 +20,12 @@ import { Switch } from '@/components/ui/switch';
 import { UserAvatar } from './chat/user-avatar';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth, useFirestore, useUser } from '@/firebase';
-import { doc } from 'firebase/firestore';
+import { doc, serverTimestamp } from 'firebase/firestore';
 import { updateDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import type { User } from '@/lib/data';
 import { useTheme } from 'next-themes';
 import { signOut } from 'firebase/auth';
+import Image from 'next/image';
 
 interface SettingsDialogProps {
   isOpen: boolean;
@@ -75,7 +76,7 @@ export function SettingsDialog({ isOpen, onOpenChange, user }: SettingsDialogPro
     setIsLoading(false);
   };
 
-  const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleProfilePicSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file && authUser) {
         const reader = new FileReader();
@@ -91,6 +92,33 @@ export function SettingsDialog({ isOpen, onOpenChange, user }: SettingsDialogPro
         reader.readAsDataURL(file);
     }
   };
+  
+  const handleChatBgSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file && authUser) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            const newBgUrl = e.target?.result as string;
+            const userRef = doc(firestore, 'users', authUser.uid);
+            updateDocumentNonBlocking(userRef, { chatBackgroundImage: newBgUrl });
+            toast({
+                title: "Chat background updated!",
+                description: "Your new background has been saved.",
+              });
+        };
+        reader.readAsDataURL(file);
+    }
+  };
+  
+  const removeChatBackground = () => {
+    if (!authUser) return;
+    const userRef = doc(firestore, 'users', authUser.uid);
+    updateDocumentNonBlocking(userRef, { chatBackgroundImage: null });
+    toast({
+        title: "Chat background removed.",
+    });
+  }
+
 
   const handleThemeChange = (checked: boolean) => {
     const newTheme = checked ? 'dark' : 'light';
@@ -116,7 +144,7 @@ export function SettingsDialog({ isOpen, onOpenChange, user }: SettingsDialogPro
                 type="file"
                 accept="image/*"
                 className="hidden"
-                onChange={handleFileSelect}
+                onChange={handleProfilePicSelect}
               />
                <Button type="button" variant="outline" onClick={() => document.getElementById('picture')?.click()}>
                 Change
@@ -128,6 +156,34 @@ export function SettingsDialog({ isOpen, onOpenChange, user }: SettingsDialogPro
             <Label htmlFor="name">Name</Label>
             <Input id="name" {...register('name')} />
             {errors.name && <p className="text-sm text-destructive">{errors.name.message}</p>}
+          </div>
+
+          <div className="space-y-2">
+            <Label>Chat Background</Label>
+            <div className="flex items-center gap-4">
+                {user.chatBackgroundImage ? (
+                     <Image src={user.chatBackgroundImage} alt="Chat background preview" width={64} height={64} className="w-16 h-16 rounded-md object-cover" />
+                ) : (
+                    <div className="w-16 h-16 rounded-md bg-muted flex items-center justify-center text-xs text-muted-foreground">None</div>
+                )}
+               <input
+                id="chat-bg"
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handleChatBgSelect}
+              />
+               <div className="flex flex-col gap-2">
+                <Button type="button" variant="outline" onClick={() => document.getElementById('chat-bg')?.click()}>
+                    Change
+                </Button>
+                {user.chatBackgroundImage && (
+                    <Button type="button" variant="ghost" size="sm" onClick={removeChatBackground}>
+                        Remove
+                    </Button>
+                )}
+               </div>
+            </div>
           </div>
 
           <div className="flex items-center justify-between rounded-lg border p-3">

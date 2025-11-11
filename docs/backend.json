@@ -28,6 +28,11 @@
           "type": "string",
           "description": "Timestamp indicating when the user was created.",
           "format": "date-time"
+        },
+        "chatBackgroundImage": {
+            "type": "string",
+            "description": "URL for the user's custom chat background image.",
+            "format": "uri"
         }
       },
       "required": [

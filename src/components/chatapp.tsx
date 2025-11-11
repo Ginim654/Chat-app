@@ -92,6 +92,7 @@ export function ChatApp() {
                 avatar: fUser.avatar || mockUser?.avatar || { id: fUser.id, imageUrl: `https://picsum.photos/seed/${fUser.id}/200/200`, description: 'User avatar', imageHint: 'person avatar' },
                 online: fUser.online,
                 lastSeen: fUser.lastSeen,
+                chatBackgroundImage: fUser.chatBackgroundImage,
             };
         });
         setAllUsers(prevUsers => {

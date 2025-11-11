@@ -11,6 +11,7 @@ export type User = {
   avatar: ImagePlaceholder;
   online: boolean;
   lastSeen?: Timestamp | Date;
+  chatBackgroundImage?: string;
 };
 
 // Represents the user structure in Firestore
@@ -23,6 +24,7 @@ export type FirestoreUser = {
   avatar?: ImagePlaceholder;
   online?: boolean;
   lastSeen?: Timestamp;
+  chatBackgroundImage?: string;
 }
 
 export type Message = {

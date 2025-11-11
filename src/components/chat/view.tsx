@@ -92,6 +92,10 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage, c
     }
   }, [messages]);
   
+  const backgroundStyle = loggedInUser.chatBackgroundImage
+    ? { backgroundImage: `url(${loggedInUser.chatBackgroundImage})` }
+    : {};
+  
   return (
     <div className="flex flex-col h-full bg-background">
       {/* Top Bar */}
@@ -116,8 +120,9 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage, c
       </div>
 
       {/* Message List */}
-      <ScrollArea className="flex-1" viewportRef={scrollAreaViewport}>
-        <div className="p-4 md:p-6 space-y-2">
+      <ScrollArea className="flex-1 bg-cover bg-center relative" style={backgroundStyle} viewportRef={scrollAreaViewport}>
+        {loggedInUser.chatBackgroundImage && <div className="absolute inset-0 bg-background/70 backdrop-blur-sm" />}
+        <div className="p-4 md:p-6 space-y-2 relative z-10">
           {messages.map((message, index) => {
             if (message.type === 'call') {
                 const isSender = message.senderId === loggedInUser.id;
