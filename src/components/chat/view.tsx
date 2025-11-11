@@ -9,21 +9,21 @@ import { Separator } from '@/components/ui/separator';
 import type { Chat, Message, User } from '@/lib/data';
 import { UserAvatar } from './user-avatar';
 import { cn } from '@/lib/utils';
-import { AvatarGroup, Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
-import Image from 'next/image';
 import { ClientTimestamp } from './timestamp';
+import Image from 'next/image';
 
 interface ChatViewProps {
   chat: Chat;
   messages: Message[];
   users: User[];
   loggedInUser: User;
-  onSendMessage: (chatId: string, text: string) => void;
+  onSendMessage: (chatId: string, content: { text: string; attachment?: { type: 'image', url: string } }) => void;
 }
 
 export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }: ChatViewProps) {
   const [inputValue, setInputValue] = useState('');
   const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const getChatDetails = () => {
     if (chat.type === 'group') {
@@ -37,10 +37,26 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }:
 
   const { name, description, participants } = getChatDetails();
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file && file.type.startsWith('image/')) {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const imageUrl = event.target?.result as string;
+        onSendMessage(chat.id, { text: '', attachment: { type: 'image', url: imageUrl } });
+      };
+      reader.readAsDataURL(file);
+    }
+    // Reset file input
+    if (e.target) {
+        e.target.value = '';
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (inputValue.trim()) {
-      onSendMessage(chat.id, inputValue.trim());
+      onSendMessage(chat.id, { text: inputValue.trim() });
       setInputValue('');
     }
   };
@@ -87,12 +103,27 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }:
                   </div>
                 )}
                 <div className={cn(
-                  "group relative max-w-xs md:max-w-md lg:max-w-lg px-4 py-2 rounded-2xl transition-all duration-300 animate-in fade-in-20 slide-in-from-bottom-4",
-                  isCurrentUser ? "bg-primary text-primary-foreground rounded-br-md" : "bg-secondary text-secondary-foreground rounded-bl-md",
-                  !showAvatar && !isCurrentUser && "ml-11"
+                  "group relative max-w-xs md:max-w-md lg:max-w-lg px-3 py-2 rounded-2xl transition-all duration-300 animate-in fade-in-20 slide-in-from-bottom-4",
+                   isCurrentUser ? "bg-primary text-primary-foreground rounded-br-md" : "bg-secondary text-secondary-foreground rounded-bl-md",
+                  !showAvatar && !isCurrentUser && "ml-11",
+                  message.attachment && "p-1 bg-transparent"
                 )}>
-                  {!isCurrentUser && showAvatar && <p className="text-xs font-semibold mb-1 text-accent">{sender.name}</p>}
-                  <p className="text-sm whitespace-pre-wrap">{message.text}</p>
+                  {!isCurrentUser && showAvatar && !message.attachment && <p className="text-xs font-semibold mb-1 text-accent px-1">{sender.name}</p>}
+                  
+                  {message.attachment ? (
+                    <div className="relative">
+                      <Image 
+                        src={message.attachment.url}
+                        alt="attachment"
+                        width={300}
+                        height={300}
+                        className="rounded-xl object-cover"
+                      />
+                    </div>
+                  ) : (
+                    <p className="text-sm whitespace-pre-wrap">{message.text}</p>
+                  )}
+                  
                   <p className="absolute -bottom-5 text-[10px] text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity">
                     <ClientTimestamp timestamp={message.timestamp} />
                   </p>
@@ -113,11 +144,20 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }:
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
               placeholder="Type a message..."
-              className="pr-12 rounded-full h-12"
+              className="pr-24 rounded-full h-12"
             />
             <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center">
                 <Button type="button" variant="ghost" size="icon"><Smile className="w-5 h-5 text-muted-foreground" /></Button>
-                <Button type="button" variant="ghost" size="icon"><Paperclip className="w-5 h-5 text-muted-foreground" /></Button>
+                <input
+                    type="file"
+                    ref={fileInputRef}
+                    onChange={handleFileChange}
+                    className="hidden"
+                    accept="image/*"
+                />
+                <Button type="button" variant="ghost" size="icon" onClick={() => fileInputRef.current?.click()}>
+                    <Paperclip className="w-5 h-5 text-muted-foreground" />
+                </Button>
             </div>
           </div>
           <Button type="submit" size="icon" className="w-12 h-12 rounded-full bg-accent hover:bg-accent/90">

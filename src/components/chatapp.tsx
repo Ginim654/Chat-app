@@ -12,20 +12,21 @@ export function ChatApp() {
   const [messages, setMessages] = useState<Message[]>(mockMessages);
   const [selectedChatId, setSelectedChatId] = useState<string | null>(chats[0]?.id ?? null);
 
-  const handleSendMessage = (chatId: string, text: string) => {
+  const handleSendMessage = (chatId: string, content: { text: string; attachment?: { type: 'image'; url: string } }) => {
     const newMessage: Message = {
       id: `msg${Date.now()}`,
       chatId,
       senderId: loggedInUser.id,
-      text,
+      text: content.text,
       timestamp: new Date(),
+      attachment: content.attachment,
     };
     
     setMessages(prev => [...prev, newMessage]);
 
     // Simulate a reply
     const currentChat = chats.find(c => c.id === chatId);
-    if (currentChat && currentChat.type === 'direct') {
+    if (currentChat && currentChat.type === 'direct' && !content.attachment) {
         const otherUserId = currentChat.participants.find(p => p !== loggedInUser.id);
         if (otherUserId) {
             setTimeout(() => {

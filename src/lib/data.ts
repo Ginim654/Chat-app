@@ -14,6 +14,10 @@ export type Message = {
   senderId: string;
   text: string;
   timestamp: Date | string;
+  attachment?: {
+    type: 'image';
+    url: string;
+  };
 };
 
 export type Chat = {
