@@ -51,7 +51,8 @@ export function ChatApp() {
           for (const change of snapshot.docChanges()) {
             if (change.type === 'added') {
               const call = change.doc.data();
-              if (call.answer) continue; // Already answered call, ignore.
+              // The query now ensures answer is null, so this client-side check is redundant but safe.
+              if (call.answer) continue; 
               
               const callerDoc = await getDoc(doc(firestore, 'users', call.callerId));
               if (callerDoc.exists()) {
@@ -459,4 +460,5 @@ export function ChatApp() {
   );
 }
 
+    
     
