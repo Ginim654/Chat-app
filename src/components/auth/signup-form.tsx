@@ -17,7 +17,7 @@ import { useAuth, useFirestore } from '@/firebase';
 import { RecaptchaVerifier, signInWithPhoneNumber, ConfirmationResult } from 'firebase/auth';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useRef } from 'react';
 
 const phoneFormSchema = z.object({
   phone: z.string().min(10, { message: 'Please enter a valid phone number.' }),
@@ -27,13 +27,19 @@ const otpFormSchema = z.object({
   otp: z.string().min(6, { message: 'OTP must be 6 digits.' }),
 });
 
+declare global {
+    interface Window {
+        recaptchaVerifier?: RecaptchaVerifier;
+        confirmationResult?: ConfirmationResult;
+    }
+}
+
 export function SignupForm() {
   const auth = useAuth();
   const firestore = useFirestore();
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
-  const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
-  const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
+  const [otpSent, setOtpSent] = useState(false);
   const recaptchaWrapperRef = useRef<HTMLDivElement>(null);
 
   const phoneForm = useForm<z.infer<typeof phoneFormSchema>>({
@@ -50,49 +56,67 @@ export function SignupForm() {
     },
   });
 
-
-  useEffect(() => {
-    if (auth && !recaptchaVerifierRef.current && recaptchaWrapperRef.current) {
-        recaptchaVerifierRef.current = new RecaptchaVerifier(auth, recaptchaWrapperRef.current, {
-            size: 'invisible',
-        });
+  const setupRecaptcha = () => {
+    if (!auth || !recaptchaWrapperRef.current) return;
+    if (window.recaptchaVerifier) {
+      // If it exists, clear previous instance
+      window.recaptchaVerifier.clear();
     }
-  }, [auth]);
+    window.recaptchaVerifier = new RecaptchaVerifier(auth, recaptchaWrapperRef.current, {
+      'size': 'invisible',
+      'callback': (response: any) => {
+        // reCAPTCHA solved, allow signInWithPhoneNumber.
+      }
+    });
+  }
 
   async function onPhoneSubmit(values: z.infer<typeof phoneFormSchema>) {
     setIsLoading(true);
-    const recaptchaVerifier = recaptchaVerifierRef.current;
-    if (!recaptchaVerifier) {
+    setupRecaptcha();
+    
+    const appVerifier = window.recaptchaVerifier;
+    if (!appVerifier) {
         toast({
             variant: "destructive",
-            title: "reCAPTCHA not ready",
-            description: "Please wait a moment and try again.",
+            title: "reCAPTCHA not initialized",
+            description: "Please try again.",
         });
         setIsLoading(false);
         return;
     }
+
     try {
-      // We need to render the verifier before calling signInWithPhoneNumber
-      await recaptchaVerifier.render();
-      const result = await signInWithPhoneNumber(auth, values.phone, recaptchaVerifier);
-      setConfirmationResult(result);
+      const confirmationResult = await signInWithPhoneNumber(auth, values.phone, appVerifier);
+      window.confirmationResult = confirmationResult;
+      setOtpSent(true);
+      toast({
+        title: "OTP Sent",
+        description: `An OTP has been sent to ${values.phone}.`,
+      });
     } catch (error: any) {
       toast({
         variant: 'destructive',
         title: 'Sign Up Failed',
         description: error.message || 'Could not send OTP.',
       });
-      // Reset reCAPTCHA
-      if (recaptchaVerifierRef.current) {
-        recaptchaVerifierRef.current.clear();
+       if (window.recaptchaVerifier) {
+        window.recaptchaVerifier.clear();
       }
     } finally {
-        setIsLoading(false);
+      setIsLoading(false);
     }
   }
 
   async function onOtpSubmit(values: z.infer<typeof otpFormSchema>) {
-    if (!confirmationResult) return;
+    const confirmationResult = window.confirmationResult;
+    if (!confirmationResult) {
+        toast({
+            variant: "destructive",
+            title: "Verification session expired",
+            description: "Please request a new OTP.",
+        });
+        return;
+    }
     setIsLoading(true);
     try {
       const userCredential = await confirmationResult.confirm(values.otp);
@@ -106,7 +130,11 @@ export function SignupForm() {
         phone: user.phoneNumber,
         createdAt: serverTimestamp(),
       });
-    } catch (error: any)      {
+      toast({
+        title: "Sign Up Successful!",
+        description: "You have successfully signed up.",
+      });
+    } catch (error: any) {
       toast({
         variant: 'destructive',
         title: 'OTP Verification Failed',
@@ -120,7 +148,7 @@ export function SignupForm() {
   return (
     <div>
         <div ref={recaptchaWrapperRef}></div>
-        {!confirmationResult ? (
+        {!otpSent ? (
             <Form {...phoneForm}>
             <form onSubmit={phoneForm.handleSubmit(onPhoneSubmit)} className="space-y-4">
                 <FormField
