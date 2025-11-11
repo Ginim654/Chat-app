@@ -118,10 +118,6 @@ function CallPage() {
         if (remoteVideoRef.current) {
             remoteVideoRef.current.srcObject = remoteMediaStream;
         }
-
-        localStream.current?.getTracks().forEach(track => {
-            pc.current?.addTrack(track, localStream.current!);
-        });
         
         pc.current.onconnectionstatechange = () => {
           if (pc.current?.connectionState === 'connected') {
@@ -142,6 +138,10 @@ function CallPage() {
         
         setupPeerConnection();
         if (!pc.current) return;
+
+        localStream.current?.getTracks().forEach(track => {
+            pc.current?.addTrack(track, localStream.current!);
+        });
 
         const callDocRef = doc(collection(firestore, 'calls'));
         const offerCandidates = collection(callDocRef, 'offerCandidates');
@@ -194,6 +194,10 @@ function CallPage() {
         
         setupPeerConnection();
         if (!pc.current) return;
+        
+        localStream.current?.getTracks().forEach(track => {
+            pc.current?.addTrack(track, localStream.current!);
+        });
 
         const callDocRef = doc(firestore, 'calls', callIdFromParams);
         const answerCandidates = collection(callDocRef, 'answerCandidates');
@@ -247,7 +251,7 @@ function CallPage() {
             deleteDoc(callDocRef).catch(e => console.error("Error cleaning up call document:", e));
         }
     }
-  }, [hasMediaPermission, authUser?.uid, firestore, chatId, otherUserId, isCaller]);
+  }, [hasMediaPermission, authUser?.uid, firestore, chatId, otherUserId, isCaller, searchParams]);
 
   const logCall = async (status: 'ended' | 'missed') => {
     if (!chatId || !authUser?.uid) return;
@@ -257,7 +261,7 @@ function CallPage() {
     const callMessage: Omit<Message, 'id'> = {
       chatId,
       senderId: authUser.uid,
-      text: status === 'ended' ? 'Call ended' : 'Missed call',
+      text: status === 'ended' ? 'Call ended' : (status === 'missed' ? 'Missed call' : 'Call declined'),
       timestamp: serverTimestamp() as Timestamp,
       type: 'call',
       call: {
@@ -380,5 +384,3 @@ export default function CallPageWrapper() {
         </Suspense>
     )
 }
-
-    
