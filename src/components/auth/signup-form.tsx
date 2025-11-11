@@ -57,7 +57,10 @@ export function SignupForm() {
 
   // Setup reCAPTCHA verifier
   useEffect(() => {
-    if (!auth || window.recaptchaVerifier || !recaptchaContainerRef.current) return;
+    if (!auth || !recaptchaContainerRef.current) return;
+
+    // Ensure the container is not re-initialized if a verifier already exists on the window.
+    if (window.recaptchaVerifier) return;
     
     // Ensure the container is empty before creating a new verifier
     recaptchaContainerRef.current.innerHTML = '';
@@ -69,12 +72,17 @@ export function SignupForm() {
       },
       'expired-callback': () => {
         // Response expired. Ask user to solve reCAPTCHA again.
+        toast({
+          variant: 'destructive',
+          title: 'reCAPTCHA Expired',
+          description: 'Please try sending the OTP again.',
+        });
       },
     });
     
     window.recaptchaVerifier = verifier;
 
-    // It's important to render the verifier
+    // It's important to render the verifier once.
     verifier.render().catch((error) => {
         console.error("reCAPTCHA render error:", error);
         toast({
@@ -86,8 +94,11 @@ export function SignupForm() {
     
     // Cleanup on unmount
     return () => {
-        window.recaptchaVerifier?.clear();
-        window.recaptchaVerifier = undefined;
+      // It's better to let Firebase manage the verifier's lifecycle tied to the auth instance.
+      // Calling clear() can sometimes lead to issues if not managed carefully.
+      // If you face issues with lingering verifiers, you can reinstate this.
+      // window.recaptchaVerifier?.clear();
+      // window.recaptchaVerifier = undefined;
     }
   }, [auth, toast]);
 
@@ -119,8 +130,7 @@ export function SignupForm() {
         title: 'OTP Send Failed',
         description: error.message || 'Could not send verification code. Please check the phone number and try again.',
       });
-      // Reset reCAPTCHA for another attempt
-      window.recaptchaVerifier?.clear();
+      // Don't clear the verifier here, Firebase recommends reusing it.
     } finally {
       setIsLoading(false);
     }
