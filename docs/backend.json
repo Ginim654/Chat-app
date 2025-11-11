@@ -147,6 +147,45 @@
         "userId",
         "contactIds"
       ]
+    },
+    "Call": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Call",
+      "description": "Represents a WebRTC call, containing signaling information.",
+      "type": "object",
+      "properties": {
+        "callerId": {
+          "type": "string"
+        },
+        "calleeId": {
+          "type": "string"
+        },
+        "offer": {
+          "type": "object",
+          "properties": {
+            "type": { "type": "string" },
+            "sdp": { "type": "string" }
+          }
+        },
+        "answer": {
+          "type": "object",
+          "properties": {
+            "type": { "type": "string" },
+            "sdp": { "type": "string" }
+          }
+        }
+      }
+    },
+    "IceCandidate": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "IceCandidate",
+      "description": "Represents a WebRTC ICE candidate.",
+      "type": "object",
+      "properties": {
+        "candidate": { "type": "string" },
+        "sdpMid": { "type": "string" },
+        "sdpMLineIndex": { "type": "number" }
+      }
     }
   },
   "auth": {
@@ -227,8 +266,39 @@
             }
           ]
         }
+      },
+      {
+        "path": "/calls/{callId}",
+        "definition": {
+          "entityName": "Call",
+          "schema": {
+            "$ref": "#/backend/entities/Call"
+          },
+          "description": "Stores WebRTC signaling data for a call."
+        }
+      },
+      {
+        "path": "/calls/{callId}/offerCandidates/{candidateId}",
+        "definition": {
+          "entityName": "IceCandidate",
+          "schema": {
+            "$ref": "#/backend/entities/IceCandidate"
+          },
+          "description": "Stores ICE candidates from the caller."
+        }
+      },
+      {
+        "path": "/calls/{callId}/answerCandidates/{candidateId}",
+        "definition": {
+          "entityName": "IceCandidate",
+          "schema": {
+            "$ref": "#/backend/entities/IceCandidate"
+          },
+          "description": "Stores ICE candidates from the callee."
+        }
       }
     ],
     "reasoning": "The Firestore data structure is designed to support a real-time messaging application (ChirpChat) with features like direct messaging, group chats, and media sharing. The structure prioritizes real-time updates and authorization independence to ensure security and scalability. \n\nTo achieve Authorization Independence (CRITICAL), the `userIds` array from the `Chat` entity is denormalized into the `messages` subcollection. This allows security rules for messages to be validated without needing to `get()` the parent `chat` document. \n\nFor real-time updates, the structure leverages Firestore's ability to stream changes to collections and documents using websockets. \n\nThe data structure also follows structural segregation principles. User-specific data is stored under `/users/{userId}`, while collaborative chat data resides in the `/chats/{chatId}` collection. This segregation simplifies security rules and improves data management. The path `/users/{userId}/contactLists/{contactListId}` ensures clear ownership and simplifies access control for contact lists.\n\nTo support QAPs (Rules are not Filters), the structure employs segregation where needed. For example, all messages within a chat have the same access control, allowing secure list operations. The membership map (`userIds` in `Chat`) is used to determine access to chat messages, enabling efficient and secure retrieval of messages for authorized users."
   }
 }
+    

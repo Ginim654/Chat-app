@@ -117,5 +117,26 @@ service cloud.firestore {
       allow create: if isChatMember(chatId) && isSender(request.resource.data);
       allow update, delete: if isChatMember(chatId) && isSender(resource.data);
     }
+
+    match /calls/{callId} {
+      function isCallParticipant() {
+        return request.auth != null && (request.auth.uid == resource.data.callerId || request.auth.uid == resource.data.calleeId);
+      }
+      function isNewCallParticipant() {
+        return request.auth != null && (request.auth.uid == request.resource.data.callerId || request.auth.uid == request.resource.data.calleeId);
+      }
+      allow read, update: if isCallParticipant();
+      allow create: if isNewCallParticipant();
+
+      match /offerCandidates/{candidateId} {
+        allow read, create: if isCallParticipant();
+      }
+
+      match /answerCandidates/{candidateId} {
+        allow read, create: if isCallParticipant();
+      }
+    }
   }
 }
+
+    

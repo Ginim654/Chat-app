@@ -98,10 +98,10 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }:
           </div>
         </div>
         <div className="flex items-center gap-2">
-            <Link href={`/call/${chat.id}`} passHref>
+            <Link href={`/call/${chat.id}?caller=true`} passHref>
               <Button variant="ghost" size="icon"><Phone className="w-5 h-5" /></Button>
             </Link>
-            <Link href={`/call/${chat.id}?video=true`} passHref>
+            <Link href={`/call/${chat.id}?video=true&caller=true`} passHref>
               <Button variant="ghost" size="icon"><Video className="w-5 h-5" /></Button>
             </Link>
         </div>
@@ -191,3 +191,5 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }:
     </div>
   );
 }
+
+    

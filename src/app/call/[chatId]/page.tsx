@@ -8,9 +8,19 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
 import type { Chat, User as ChatUser, FirestoreUser } from '@/lib/data';
-import { doc, collection } from 'firebase/firestore';
+import { doc, collection, addDoc, onSnapshot, updateDoc, getDoc, setDoc } from 'firebase/firestore';
 import { UserAvatar } from '@/components/chat/user-avatar';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
+
+const servers = {
+  iceServers: [
+    {
+      urls: ['stun:stun1.l.google.com:19302', 'stun:stun2.l.google.com:19302'],
+    },
+  ],
+  iceCandidatePoolSize: 10,
+};
+
 
 function CallPage() {
   const router = useRouter();
@@ -20,10 +30,17 @@ function CallPage() {
   const { user: authUser } = useUser();
   const { toast } = useToast();
 
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [hasCameraPermission, setHasCameraPermission] = useState(false);
+  const localVideoRef = useRef<HTMLVideoElement>(null);
+  const remoteVideoRef = useRef<HTMLVideoElement>(null);
+  
+  const [hasMediaPermission, setHasMediaPermission] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [isVideoEnabled, setIsVideoEnabled] = useState(true);
+  const [callId, setCallId] = useState<string | null>(null);
+
+  const pc = useRef<RTCPeerConnection | null>(null);
+  const localStream = useRef<MediaStream | null>(null);
+  const remoteStream = useRef<MediaStream | null>(null);
 
   const chatId = params.chatId as string;
   const isVideoCall = searchParams.get('video') === 'true';
@@ -51,81 +68,195 @@ function CallPage() {
   useEffect(() => {
     setIsVideoEnabled(isVideoCall);
 
-    const getCameraPermission = async () => {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: isVideoCall, audio: true });
-        setHasCameraPermission(true);
-
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
+    const startMedia = async () => {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: isVideoCall, audio: true });
+            localStream.current = stream;
+            if (localVideoRef.current) {
+                localVideoRef.current.srcObject = stream;
+            }
+            setHasMediaPermission(true);
+            return stream;
+        } catch (error) {
+            console.error('Error accessing camera/mic:', error);
+            setHasMediaPermission(false);
+            toast({
+                variant: 'destructive',
+                title: 'Media Access Denied',
+                description: 'Please enable camera and microphone permissions.',
+            });
+            return null;
         }
-      } catch (error) {
-        console.error('Error accessing camera/mic:', error);
-        setHasCameraPermission(false);
-        toast({
-          variant: 'destructive',
-          title: 'Media Access Denied',
-          description: 'Please enable camera and microphone permissions in your browser settings.',
-        });
-      }
     };
-
-    if (chatId) {
-      getCameraPermission();
-    }
     
-    return () => {
-        // Stop media tracks on cleanup
-        if (videoRef.current && videoRef.current.srcObject) {
-            const stream = videoRef.current.srcObject as MediaStream;
-            stream.getTracks().forEach(track => track.stop());
+    const setupCall = async () => {
+        const stream = await startMedia();
+        if (!stream || !authUser?.uid) return;
+
+        pc.current = new RTCPeerConnection(servers);
+        
+        remoteStream.current = new MediaStream();
+        if (remoteVideoRef.current) {
+            remoteVideoRef.current.srcObject = remoteStream.current;
         }
+
+        stream.getTracks().forEach(track => {
+            pc.current?.addTrack(track, stream);
+        });
+
+        pc.current.ontrack = (event) => {
+            event.streams[0].getTracks().forEach(track => {
+                remoteStream.current?.addTrack(track);
+            });
+        };
+
+        const callDocRef = doc(collection(firestore, 'calls'));
+        const offerCandidates = collection(callDocRef, 'offerCandidates');
+        const answerCandidates = collection(callDocRef, 'answerCandidates');
+
+        setCallId(callDocRef.id);
+
+        pc.current.onicecandidate = async (event) => {
+            if (event.candidate) {
+                await addDoc(offerCandidates, event.candidate.toJSON());
+            }
+        };
+
+        const offerDescription = await pc.current.createOffer();
+        await pc.current.setLocalDescription(offerDescription);
+        
+        const offer = {
+            sdp: offerDescription.sdp,
+            type: offerDescription.type,
+        };
+
+        await setDoc(callDocRef, { offer, callerId: authUser.uid, calleeId: otherUserId });
+
+        onSnapshot(callDocRef, (snapshot) => {
+            const data = snapshot.data();
+            if (!pc.current?.currentRemoteDescription && data?.answer) {
+                const answerDescription = new RTCSessionDescription(data.answer);
+                pc.current?.setRemoteDescription(answerDescription);
+            }
+        });
+
+        onSnapshot(answerCandidates, (snapshot) => {
+            snapshot.docChanges().forEach((change) => {
+                if (change.type === 'added') {
+                    const candidate = new RTCIceCandidate(change.doc.data());
+                    pc.current?.addIceCandidate(candidate);
+                }
+            });
+        });
+    };
+    
+    const answerCall = async () => {
+        const stream = await startMedia();
+        if (!stream || !chatId) return;
+
+        const callQuery = doc(firestore, 'calls', chatId);
+        const callData = (await getDoc(callQuery)).data();
+
+        if (callData) {
+            pc.current = new RTCPeerConnection(servers);
+
+            remoteStream.current = new MediaStream();
+            if (remoteVideoRef.current) {
+                remoteVideoRef.current.srcObject = remoteStream.current;
+            }
+
+            stream.getTracks().forEach(track => {
+                pc.current?.addTrack(track, stream);
+            });
+
+            pc.current.ontrack = (event) => {
+                event.streams[0].getTracks().forEach(track => {
+                    remoteStream.current?.addTrack(track);
+                });
+            };
+
+            const offerCandidates = collection(callQuery, 'offerCandidates');
+            const answerCandidates = collection(callQuery, 'answerCandidates');
+
+            pc.current.onicecandidate = async (event) => {
+                if (event.candidate) {
+                    await addDoc(answerCandidates, event.candidate.toJSON());
+                }
+            };
+            
+            await pc.current.setRemoteDescription(new RTCSessionDescription(callData.offer));
+            const answerDescription = await pc.current.createAnswer();
+            await pc.current.setLocalDescription(answerDescription);
+
+            const answer = {
+                type: answerDescription.type,
+                sdp: answerDescription.sdp,
+            };
+
+            await updateDoc(callQuery, { answer });
+
+            onSnapshot(offerCandidates, (snapshot) => {
+                snapshot.docChanges().forEach((change) => {
+                    if (change.type === 'added') {
+                        let data = change.doc.data();
+                        pc.current?.addIceCandidate(new RTCIceCandidate(data));
+                    }
+                });
+            });
+        }
+    };
+    
+    if (searchParams.get('caller')) {
+        setupCall();
+    } else {
+        answerCall();
     }
-  }, [chatId, isVideoCall, toast]);
+
+
+    return () => {
+        pc.current?.close();
+        localStream.current?.getTracks().forEach(track => track.stop());
+    }
+  }, [chatId, isVideoCall, authUser, firestore]);
 
   const handleHangUp = () => {
+    pc.current?.close();
     router.push('/');
   };
 
   const toggleMute = () => {
-    setIsMuted(!isMuted);
-    if(videoRef.current?.srcObject) {
-        const stream = videoRef.current.srcObject as MediaStream;
-        stream.getAudioTracks().forEach(track => track.enabled = !track.enabled);
-    }
+    if(!localStream.current) return;
+    localStream.current.getAudioTracks().forEach(track => {
+        track.enabled = !track.enabled;
+        setIsMuted(!track.enabled);
+    });
   };
 
   const toggleVideo = () => {
-    setIsVideoEnabled(!isVideoEnabled);
-     if(videoRef.current?.srcObject) {
-        const stream = videoRef.current.srcObject as MediaStream;
-        stream.getVideoTracks().forEach(track => track.enabled = !track.enabled);
-    }
+    if(!localStream.current) return;
+    localStream.current.getVideoTracks().forEach(track => {
+        track.enabled = !track.enabled;
+        setIsVideoEnabled(track.enabled);
+    });
   };
-
-  if (!otherUser) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-background">
-        <p>Loading user information...</p>
-      </div>
-    );
-  }
 
   return (
     <div className="relative flex h-screen w-full flex-col items-center justify-center bg-black text-white">
-      {/* Remote user view (Placeholder) */}
-      <div className="absolute inset-0 flex items-center justify-center">
+      {/* Remote user view */}
+       <video ref={remoteVideoRef} className="w-full h-full object-cover" autoPlay playsInline />
+       <div className="absolute inset-0 flex items-center justify-center bg-black/30" hidden={remoteStream.current && remoteStream.current.active}>
         <div className="text-center">
-          <UserAvatar user={otherUser} className="w-32 h-32 mx-auto border-4 border-gray-600" />
-          <h2 className="mt-4 text-4xl font-bold">{otherUser.name}</h2>
+          {otherUser && <UserAvatar user={otherUser} className="w-32 h-32 mx-auto border-4 border-gray-600" />}
+          <h2 className="mt-4 text-4xl font-bold">{otherUser?.name}</h2>
           <p className="text-lg text-gray-400">Calling...</p>
         </div>
       </div>
 
+
       {/* Local user view */}
       <div className="absolute bottom-6 right-6 w-48 h-auto rounded-lg overflow-hidden border-2 border-gray-700 shadow-lg">
-        <video ref={videoRef} className="w-full h-full object-cover" autoPlay muted playsInline />
-         { !hasCameraPermission && isVideoCall && (
+        <video ref={localVideoRef} className="w-full h-full object-cover" autoPlay muted playsInline />
+         { !hasMediaPermission && isVideoCall && (
             <div className="absolute inset-0 bg-black flex items-center justify-center text-center p-2">
                  <p className="text-xs text-white">Camera access is required for video calls.</p>
             </div>
@@ -161,7 +292,7 @@ function CallPage() {
         </Button>
       </div>
 
-      { !hasCameraPermission && (
+      { !hasMediaPermission && (
           <div className="absolute top-6 max-w-md">
             <Alert variant="destructive">
                 <AlertTitle>Camera & Microphone Access Required</AlertTitle>
@@ -183,3 +314,5 @@ export default function CallPageWrapper() {
         </Suspense>
     )
 }
+
+    
