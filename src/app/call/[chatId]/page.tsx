@@ -7,8 +7,8 @@ import { Mic, MicOff, Video, VideoOff, PhoneOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
-import type { Chat, User as ChatUser, FirestoreUser } from '@/lib/data';
-import { doc, collection, addDoc, onSnapshot, updateDoc, getDoc, setDoc, deleteDoc } from 'firebase/firestore';
+import type { Chat, User as ChatUser, FirestoreUser, Message } from '@/lib/data';
+import { doc, collection, addDoc, onSnapshot, updateDoc, getDoc, setDoc, deleteDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
 import { UserAvatar } from '@/components/chat/user-avatar';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 
@@ -38,6 +38,7 @@ function CallPage() {
   const [isVideoEnabled, setIsVideoEnabled] = useState(true);
   const [callId, setCallId] = useState<string | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
+  const [callStartTime, setCallStartTime] = useState<Date | null>(null);
 
 
   const pc = useRef<RTCPeerConnection | null>(null);
@@ -108,9 +109,10 @@ function CallPage() {
     let isCallActive = true;
 
     const setupCall = async () => {
-        if (!localStream.current) return;
+        if (!localStream.current || !otherUserId) return;
 
         pc.current = new RTCPeerConnection(servers);
+        setCallStartTime(new Date());
         
         const remoteMediaStream = new MediaStream();
         setRemoteStream(remoteMediaStream);
@@ -182,6 +184,7 @@ function CallPage() {
         setCallId(callIdFromParams);
 
         pc.current = new RTCPeerConnection(servers);
+        setCallStartTime(new Date());
 
         const remoteMediaStream = new MediaStream();
         setRemoteStream(remoteMediaStream);
@@ -254,8 +257,32 @@ function CallPage() {
     }
   }, [hasMediaPermission, authUser?.uid, otherUserId, firestore, chatId, searchParams]);
 
-  const handleHangUp = () => {
+  const logCall = async (status: 'ended' | 'missed') => {
+    if (!chatId || !authUser?.uid) return;
+    const duration = callStartTime ? Math.round((new Date().getTime() - callStartTime.getTime()) / 1000) : 0;
+    
+    const messagesCol = collection(firestore, 'chats', chatId, 'messages');
+    const callMessage: Omit<Message, 'id'> = {
+      chatId,
+      senderId: authUser.uid,
+      text: status === 'ended' ? 'Call ended' : 'Missed call',
+      timestamp: serverTimestamp() as Timestamp,
+      type: 'call',
+      call: {
+        duration: status === 'ended' ? duration : 0,
+        status: status,
+      }
+    };
+    await addDoc(messagesCol, callMessage);
+  }
+
+  const handleHangUp = async () => {
     pc.current?.close();
+    if(callStartTime) {
+        await logCall('ended');
+    } else {
+        await logCall('missed');
+    }
     router.push('/');
   };
 
@@ -352,5 +379,3 @@ export default function CallPageWrapper() {
         </Suspense>
     )
 }
-
-    

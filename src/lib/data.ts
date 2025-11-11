@@ -1,3 +1,4 @@
+
 import type { ImagePlaceholder } from './placeholder-images';
 import { PlaceHolderImages } from './placeholder-images';
 import type { Timestamp } from 'firebase/firestore';
@@ -34,10 +35,15 @@ export type Message = {
     type: 'image';
     url: string;
   } | null;
+  type?: 'text' | 'call';
+  call?: {
+    duration: number; // in seconds
+    status: 'ended' | 'missed' | 'declined';
+  }
 };
 
 export type Chat = {
-  id: string;
+  id:string;
   type: 'direct' | 'group';
   name?: string;
   participants: string[];
@@ -59,7 +65,7 @@ const findImage = (id: string): ImagePlaceholder => {
 export const users: User[] = [
   { id: 'user1', name: 'You', email: 'you@example.com', phone: '+15551234567', avatar: findImage('user1'), online: true },
   { id: 'user2', name: 'Alice', email: 'alice@example.com', phone: null, avatar: findImage('user2'), online: true },
-  { id: 'user3', name: 'Bob', email: 'bob@example.com', phone: null, avatar: findImage('user3'), online: false },
+  { id: 'user3', name: 'Bob', email: 'bob@example.com', phone: null, avatar: findImage('user3-bob'), online: false },
   { id: 'user4', name: 'Charlie', email: 'charlie@example.com', phone: null, avatar: findImage('user4'), online: true },
   { id: 'user5', name: 'Diana', email: 'diana@example.com', phone: null, avatar: findImage('user5'), online: false },
   { id: 'user6', name: 'Eve', email: 'eve@example.com', phone: null, avatar: findImage('user6'), online: true },

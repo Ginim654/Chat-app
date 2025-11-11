@@ -2,7 +2,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from 'react';
-import { Paperclip, Phone, Send, Smile, Video } from 'lucide-react';
+import { Paperclip, Phone, PhoneMissed, PhoneOff, Send, Smile, Video, VideoOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 import { ClientTimestamp } from './timestamp';
 import Image from 'next/image';
 import type { Timestamp } from 'firebase/firestore';
-import { formatDistanceToNow } from 'date-fns';
+import { format, formatDistanceToNow } from 'date-fns';
 import Link from 'next/link';
 
 interface ChatViewProps {
@@ -30,6 +30,13 @@ function formatLastSeen(lastSeen: Timestamp | Date | undefined) {
     const date = lastSeen instanceof Date ? lastSeen : lastSeen.toDate();
     return formatDistanceToNow(date, { addSuffix: true });
 }
+
+const formatCallDuration = (seconds: number) => {
+    if (seconds < 60) return `${seconds}s`;
+    const minutes = Math.floor(seconds / 60);
+    const remainingSeconds = seconds % 60;
+    return `${minutes}m ${remainingSeconds}s`;
+};
 
 export function ChatView({ chat, messages, users, loggedInUser, onSendMessage, callId }: ChatViewProps) {
   const [inputValue, setInputValue] = useState('');
@@ -112,10 +119,30 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage, c
       <ScrollArea className="flex-1" viewportRef={scrollAreaViewport}>
         <div className="p-4 md:p-6 space-y-2">
           {messages.map((message, index) => {
+            if (message.type === 'call') {
+                const isCurrentUser = message.senderId === loggedInUser.id;
+                const callStatusText = {
+                    ended: `Call ended · ${formatCallDuration(message.call?.duration || 0)}`,
+                    missed: isCurrentUser ? 'Call not answered' : 'Missed call',
+                    declined: 'Call declined',
+                };
+                const Icon = message.call?.status === 'missed' ? PhoneMissed : PhoneOff;
+
+                return (
+                    <div key={message.id} className="flex justify-center items-center my-4">
+                        <div className="text-xs text-muted-foreground flex items-center gap-2 bg-muted px-3 py-1 rounded-full">
+                           <Icon className="w-3 h-3" />
+                           <span>{callStatusText[message.call!.status]}</span>
+                           {message.timestamp && <span>at {format(message.timestamp.toDate(), 'p')}</span>}
+                        </div>
+                    </div>
+                );
+            }
+
             const sender = users.find(u => u.id === message.senderId);
             if (!sender) return null;
             const isCurrentUser = sender.id === loggedInUser.id;
-            const showAvatar = !isCurrentUser && (index === 0 || messages[index - 1].senderId !== message.senderId);
+            const showAvatar = !isCurrentUser && (index === 0 || messages[index - 1].senderId !== message.senderId || messages[index - 1].type === 'call');
             
             return (
               <div key={message.id} className={cn("flex items-end gap-3", isCurrentUser && "justify-end")}>
@@ -192,5 +219,3 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage, c
     </div>
   );
 }
-
-    

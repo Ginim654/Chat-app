@@ -9,7 +9,7 @@ import type { Chat, Message, User, FirestoreUser, Call } from '@/lib/data';
 import { ChatList } from './chat/list';
 import { ChatView } from './chat/view';
 import { useAuth, useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where, addDoc, serverTimestamp, getDocs, updateDoc, doc, Timestamp, onDisconnect, setDoc, onSnapshot, getDoc } from 'firebase/firestore';
+import { collection, query, where, addDoc, serverTimestamp, getDocs, updateDoc, doc, Timestamp, onDisconnect, setDoc, onSnapshot, getDoc, deleteDoc } from 'firebase/firestore';
 import { addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import { signOut } from 'firebase/auth';
 import { AddContactDialog } from './chat/add-contact-dialog';
@@ -65,6 +65,13 @@ export function ChatApp() {
                   };
                   setIncomingCall({ ...call, id: change.doc.id, caller });
               }
+            } else if (change.type === 'removed') {
+              setIncomingCall(currentCall => {
+                if (currentCall && currentCall.id === change.doc.id) {
+                  return null;
+                }
+                return currentCall;
+              });
             }
           }
         });
@@ -185,6 +192,7 @@ export function ChatApp() {
       text: content.text,
       timestamp: serverTimestamp() as Timestamp,
       attachment: content.attachment || null,
+      type: 'text',
     };
     
     addDocumentNonBlocking(messagesCol, newMessage);
@@ -323,10 +331,28 @@ export function ChatApp() {
     setIncomingCall(null);
   };
   
-  const handleDeclineCall = () => {
-    if (!incomingCall) return;
+  const handleDeclineCall = async () => {
+    if (!incomingCall || !authUser) return;
+    
+    // Log declined call message
+    const messagesCol = collection(firestore, 'chats', incomingCall.chatId, 'messages');
+    const callMessage: Omit<Message, 'id'> = {
+      chatId: incomingCall.chatId,
+      senderId: authUser.uid,
+      text: 'Call declined',
+      timestamp: serverTimestamp() as Timestamp,
+      type: 'call',
+      call: {
+        duration: 0,
+        status: 'declined',
+      }
+    };
+    await addDoc(messagesCol, callMessage);
+    
+    // Delete call document
     const callDocRef = doc(firestore, 'calls', incomingCall.id);
-    deleteDoc(callDocRef);
+    await deleteDoc(callDocRef);
+    
     setIncomingCall(null);
   };
 
@@ -422,5 +448,3 @@ export function ChatApp() {
     </>
   );
 }
-
-    
