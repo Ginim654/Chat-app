@@ -12,11 +12,10 @@
  * - /chats/{chatId}: Stores chat metadata. Members of the chat (defined in the `userIds` array) can read and write.
  * - /chats/{chatId}/messages/{messageId}: Stores messages within a chat.  Message access is controlled by chat membership.
  *
- * Key Security Decisions:
+* Key Security Decisions:
  * - Users can list all other users to enable searching for contacts.
  * - Contact lists are private to each user.
  * - Chat membership (`userIds` in `/chats/{chatId}`) is the single source of truth for chat and message access.
- * - Data shapes are NOT strictly validated in this prototyping phase.
  *
  * Denormalization for Authorization:
  * - The `userIds` array is denormalized from the `Chat` document to the `Message` documents for authorization independence. This allows message rules to be validated without requiring a `get()` operation on the parent `Chat` document.
@@ -35,22 +34,18 @@ service cloud.firestore {
      * @principle Enforces document ownership for user profiles.
      */
     match /users/{userId} {
-      function isSignedIn() {
-        return request.auth != null;
+      function isOwner(userId) {
+        return request.auth != null && request.auth.uid == userId;
       }
       
-      function isOwner(userId) {
-        return isSignedIn() && request.auth.uid == userId;
-      }
-
       function isExistingOwner(userId) {
           return isOwner(userId) && resource != null;
       }
 
       allow get: if isOwner(userId);
-      allow list: if isSignedIn();
+      allow list: if request.auth != null;
       allow create: if isOwner(userId);
-      allow update: if isExistingOwner(userId);
+      allow update: if isOwner(userId) && (request.resource.data.keys().hasAll(['name', 'avatar']));
       allow delete: if isExistingOwner(userId);
     }
 
@@ -64,12 +59,8 @@ service cloud.firestore {
      * @principle Restricts access to a user's own contact lists.
      */
     match /users/{userId}/contactLists/{contactListId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
       function isOwner(userId) {
-        return isSignedIn() && request.auth.uid == userId;
+        return request.auth != null && request.auth.uid == userId;
       }
 
       function isExistingOwner(userId) {
@@ -117,23 +108,19 @@ service cloud.firestore {
      * @principle Enforces shared access to messages based on membership in the parent chat.  Leverages denormalized data for efficient authorization.
      */
     match /chats/{chatId}/messages/{messageId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
       function isChatMember(chatId) {
           return get(/databases/$(database)/documents/chats/$(chatId)).data.userIds.hasAny([request.auth.uid]);
       }
 
-        function isExistingChatMember(chatId) {
-          return get(/databases/$(database)/documents/chats/$(chatId)).data.userIds.hasAny([request.auth.uid]) && resource != null;
-        }
+      function isExistingChatMember(chatId) {
+        return get(/databases/$(database)/documents/chats/$(chatId)).data.userIds.hasAny([request.auth.uid]) && resource != null;
+      }
 
-      allow get: if isSignedIn() && isChatMember(chatId);
-      allow list: if isSignedIn() && isChatMember(chatId);
-      allow create: if isSignedIn() && isChatMember(chatId);
-      allow update: if isSignedIn() && isExistingChatMember(chatId);
-      allow delete: if isSignedIn() && isExistingChatMember(chatId);
+      allow get: if request.auth != null && isChatMember(chatId);
+      allow list: if request.auth != null && isChatMember(chatId);
+      allow create: if request.auth != null && isChatMember(chatId);
+      allow update: if request.auth != null && isExistingChatMember(chatId);
+      allow delete: if request.auth != null && isExistingChatMember(chatId);
     }
   }
 }
