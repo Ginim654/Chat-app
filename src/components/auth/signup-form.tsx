@@ -44,19 +44,20 @@ export function SignupForm() {
 
   useEffect(() => {
     if (!auth || !recaptchaWrapperRef.current) return;
-    
-    // Check if the verifier has already been initialized to avoid re-creating it.
+
     if (!window.recaptchaVerifier) {
-      // The container element must be visible in the DOM.
-      // It can be hidden with CSS (e.g., opacity: 0, position: absolute),
-      // but it must have dimensions and be part of the layout.
-      window.recaptchaVerifier = new RecaptchaVerifier(auth, recaptchaWrapperRef.current, {
+      // Ensure the container is empty before creating a new verifier
+      recaptchaWrapperRef.current.innerHTML = '';
+      const verifier = new RecaptchaVerifier(auth, recaptchaWrapperRef.current, {
         'size': 'invisible',
         'callback': (response: any) => {
-          // reCAPTCHA solved, allows signInWithPhoneNumber.
-          // This callback is often used for automatic verification.
+          // reCAPTCHA solved, you can proceed with phone sign-in.
+        },
+        'expired-callback': () => {
+          // Response expired. Ask user to solve reCAPTCHA again.
         }
       });
+      window.recaptchaVerifier = verifier;
     }
   }, [auth]);
 
@@ -83,7 +84,7 @@ export function SignupForm() {
         toast({
             variant: "destructive",
             title: "reCAPTCHA not initialized",
-            description: "Please refresh the page and try again.",
+            description: "Please wait a moment and try again.",
         });
         setIsLoading(false);
         return;
@@ -104,6 +105,14 @@ export function SignupForm() {
         title: 'Sign Up Failed',
         description: error.message || 'Could not send OTP. Please check the phone number and try again.',
       });
+       // Reset reCAPTCHA to allow retries
+      if (window.recaptchaVerifier) {
+        window.recaptchaVerifier.render().then((widgetId) => {
+            if(window.grecaptcha){
+                window.grecaptcha.reset(widgetId);
+            }
+        });
+      }
     } finally {
       setIsLoading(false);
     }
@@ -204,3 +213,4 @@ export function SignupForm() {
     </div>
   );
 }
+    
