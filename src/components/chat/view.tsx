@@ -1,0 +1,130 @@
+"use client";
+
+import { useEffect, useRef, useState } from 'react';
+import { Paperclip, Phone, Send, Smile, Video } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Separator } from '@/components/ui/separator';
+import type { Chat, Message, User } from '@/lib/data';
+import { UserAvatar } from './user-avatar';
+import { cn } from '@/lib/utils';
+import { format } from 'date-fns';
+import { AvatarGroup, Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
+import Image from 'next/image';
+
+interface ChatViewProps {
+  chat: Chat;
+  messages: Message[];
+  users: User[];
+  loggedInUser: User;
+  onSendMessage: (chatId: string, text: string) => void;
+}
+
+export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }: ChatViewProps) {
+  const [inputValue, setInputValue] = useState('');
+  const scrollAreaRef = useRef<HTMLDivElement>(null);
+
+  const getChatDetails = () => {
+    if (chat.type === 'group') {
+      const participantDetails = chat.participants.map(pId => users.find(u => u.id === pId)).filter(Boolean) as User[];
+      return { name: chat.name!, description: `${participantDetails.length} members`, participants: participantDetails };
+    }
+    const otherUserId = chat.participants.find(p => p !== loggedInUser.id);
+    const otherUser = users.find(u => u.id === otherUserId);
+    return { name: otherUser?.name || 'Unknown', description: otherUser?.online ? 'Online' : 'Offline', participants: [otherUser].filter(Boolean) as User[] };
+  };
+
+  const { name, description, participants } = getChatDetails();
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (inputValue.trim()) {
+      onSendMessage(chat.id, inputValue.trim());
+      setInputValue('');
+    }
+  };
+
+  useEffect(() => {
+    if (scrollAreaRef.current) {
+      scrollAreaRef.current.scrollTo({ top: scrollAreaRef.current.scrollHeight, behavior: 'smooth' });
+    }
+  }, [messages]);
+  
+  return (
+    <div className="flex flex-col h-full bg-background">
+      {/* Top Bar */}
+      <div className="flex items-center justify-between p-4 border-b">
+        <div className="flex items-center gap-4">
+          <div className="flex -space-x-2 overflow-hidden">
+            {participants.slice(0, 3).map(p => <UserAvatar key={p.id} user={p} className="w-10 h-10" />)}
+          </div>
+          <div>
+            <h2 className="text-lg font-semibold">{name}</h2>
+            <p className="text-sm text-muted-foreground">{description}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="icon"><Phone className="w-5 h-5" /></Button>
+          <Button variant="ghost" size="icon"><Video className="w-5 h-5" /></Button>
+        </div>
+      </div>
+
+      {/* Message List */}
+      <ScrollArea className="flex-1" ref={scrollAreaRef}>
+        <div className="p-4 md:p-6 space-y-6">
+          {messages.map((message, index) => {
+            const sender = users.find(u => u.id === message.senderId);
+            if (!sender) return null;
+            const isCurrentUser = sender.id === loggedInUser.id;
+            const showAvatar = index === 0 || messages[index - 1].senderId !== message.senderId;
+            
+            return (
+              <div key={message.id} className={cn("flex items-end gap-3", isCurrentUser ? "justify-end" : "justify-start")}>
+                {!isCurrentUser && (
+                  <div className="w-8 h-8 shrink-0">
+                    {showAvatar && <UserAvatar user={sender} className="w-8 h-8" />}
+                  </div>
+                )}
+                <div className={cn(
+                  "group relative max-w-xs md:max-w-md lg:max-w-lg px-4 py-2 rounded-2xl transition-all duration-300 animate-in fade-in-20 slide-in-from-bottom-4",
+                  isCurrentUser ? "bg-primary text-primary-foreground rounded-br-md" : "bg-secondary text-secondary-foreground rounded-bl-md",
+                  !showAvatar && !isCurrentUser && "ml-11"
+                )}>
+                  {!isCurrentUser && showAvatar && <p className="text-xs font-semibold mb-1 text-accent">{sender.name}</p>}
+                  <p className="text-sm whitespace-pre-wrap">{message.text}</p>
+                  <p className="absolute -bottom-5 text-[10px] text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity">
+                    {format(message.timestamp, 'p')}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </ScrollArea>
+      
+      <Separator />
+
+      {/* Message Form */}
+      <div className="p-4 bg-background/80 backdrop-blur-sm">
+        <form onSubmit={handleSubmit} className="flex items-center gap-4">
+          <div className="relative flex-1">
+            <Input
+              value={inputValue}
+              onChange={(e) => setInputValue(e.target.value)}
+              placeholder="Type a message..."
+              className="pr-12 rounded-full h-12"
+            />
+            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center">
+                <Button type="button" variant="ghost" size="icon"><Smile className="w-5 h-5 text-muted-foreground" /></Button>
+                <Button type="button" variant="ghost" size="icon"><Paperclip className="w-5 h-5 text-muted-foreground" /></Button>
+            </div>
+          </div>
+          <Button type="submit" size="icon" className="w-12 h-12 rounded-full bg-accent hover:bg-accent/90">
+            <Send className="w-5 h-5" />
+          </Button>
+        </form>
+      </div>
+    </div>
+  );
+}
