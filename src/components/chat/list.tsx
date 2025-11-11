@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
-import { formatDistanceToNow } from 'date-fns';
+import { format } from 'date-fns';
 import { UserAvatar } from './user-avatar';
 import type { Chat, User } from '@/lib/data';
 
@@ -109,7 +109,7 @@ export function ChatList({ chats, selectedChatId, onSelectChat, loggedInUser, us
                     <p className={cn("font-semibold", hasUnread && "font-bold")}>{name}</p>
                     {chat.lastMessageTimestamp && (
                       <p className="text-xs text-muted-foreground">
-                        {formatDistanceToNow(chat.lastMessageTimestamp.toDate(), { addSuffix: true })}
+                        {format(chat.lastMessageTimestamp.toDate(), 'p')}
                       </p>
                     )}
                   </div>
