@@ -9,9 +9,9 @@ import { Separator } from '@/components/ui/separator';
 import type { Chat, Message, User } from '@/lib/data';
 import { UserAvatar } from './user-avatar';
 import { cn } from '@/lib/utils';
-import { format } from 'date-fns';
 import { AvatarGroup, Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import Image from 'next/image';
+import { ClientTimestamp } from './timestamp';
 
 interface ChatViewProps {
   chat: Chat;
@@ -94,7 +94,7 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }:
                   {!isCurrentUser && showAvatar && <p className="text-xs font-semibold mb-1 text-accent">{sender.name}</p>}
                   <p className="text-sm whitespace-pre-wrap">{message.text}</p>
                   <p className="absolute -bottom-5 text-[10px] text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity">
-                    {format(new Date(message.timestamp), 'p')}
+                    <ClientTimestamp timestamp={message.timestamp} />
                   </p>
                 </div>
               </div>
