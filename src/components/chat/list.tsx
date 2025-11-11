@@ -17,9 +17,10 @@ interface ChatListProps {
   onSelectChat: (id: string) => void;
   loggedInUser: User;
   users: User[];
+  onAddContact: () => void;
 }
 
-export function ChatList({ chats, selectedChatId, onSelectChat, loggedInUser, users }: ChatListProps) {
+export function ChatList({ chats, selectedChatId, onSelectChat, loggedInUser, users, onAddContact }: ChatListProps) {
   const [search, setSearch] = useState('');
 
   const getChatDetails = (chat: Chat) => {
@@ -48,7 +49,7 @@ export function ChatList({ chats, selectedChatId, onSelectChat, loggedInUser, us
                 <Users className="w-6 h-6 text-primary" />
                 <h1 className="text-xl font-bold">Chats</h1>
             </div>
-            <Button variant="ghost" size="icon">
+            <Button variant="ghost" size="icon" onClick={onAddContact}>
                 <Plus className="w-5 h-5"/>
             </Button>
         </div>
@@ -84,6 +85,11 @@ export function ChatList({ chats, selectedChatId, onSelectChat, loggedInUser, us
                             if (!user) return null;
                             return <UserAvatar key={user.id} user={user} className={cn("w-8 h-8 absolute", index === 0 ? "top-0 left-0" : "bottom-0 right-0 z-10")} />
                         })}
+                    </div>
+                )}
+                {!avatarUser && !chat.avatar && (
+                    <div className="w-12 h-12 h-12 rounded-full bg-muted flex items-center justify-center">
+                        <Users className="w-6 h-6 text-muted-foreground" />
                     </div>
                 )}
                 <div className="flex-1 truncate">

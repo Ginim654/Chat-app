@@ -5,9 +5,18 @@ import type { Timestamp } from 'firebase/firestore';
 export type User = {
   id: string;
   name: string;
+  email: string;
   avatar: ImagePlaceholder;
   online: boolean;
 };
+
+// Represents the user structure in Firestore
+export type FirestoreUser = {
+  id: string;
+  name: string;
+  email: string;
+  createdAt: Timestamp;
+}
 
 export type Message = {
   id: string;
@@ -18,7 +27,7 @@ export type Message = {
   attachment?: {
     type: 'image';
     url: string;
-  };
+  } | null;
 };
 
 export type Chat = {
@@ -42,12 +51,12 @@ const findImage = (id: string): ImagePlaceholder => {
 };
 
 export const users: User[] = [
-  { id: 'user1', name: 'You', avatar: findImage('user1'), online: true },
-  { id: 'user2', name: 'Alice', avatar: findImage('user2'), online: true },
-  { id: 'user3', name: 'Bob', avatar: findImage('user3'), online: false },
-  { id: 'user4', name: 'Charlie', avatar: findImage('user4'), online: true },
-  { id: 'user5', name: 'Diana', avatar: findImage('user5'), online: false },
-  { id: 'user6', name: 'Eve', avatar: findImage('user6'), online: true },
+  { id: 'user1', name: 'You', email: 'you@example.com', avatar: findImage('user1'), online: true },
+  { id: 'user2', name: 'Alice', email: 'alice@example.com', avatar: findImage('user2'), online: true },
+  { id: 'user3', name: 'Bob', email: 'bob@example.com', avatar: findImage('user3'), online: false },
+  { id: 'user4', name: 'Charlie', email: 'charlie@example.com', avatar: findImage('user4'), online: true },
+  { id: 'user5', name: 'Diana', email: 'diana@example.com', avatar: findImage('user5'), online: false },
+  { id: 'user6', name: 'Eve', email: 'eve@example.com', avatar: findImage('user6'), online: true },
 ];
 
 export const loggedInUser = users[0];

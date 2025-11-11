@@ -73,7 +73,7 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }:
       <div className="flex items-center justify-between p-4 border-b">
         <div className="flex items-center gap-4">
           <div className="flex -space-x-2 overflow-hidden">
-            {participants.slice(0, 3).map(p => <UserAvatar key={p.id} user={p} className="w-10 h-10" />)}
+            {participants.slice(0, 3).map(p => p ? <UserAvatar key={p.id} user={p} className="w-10 h-10" /> : null)}
           </div>
           <div>
             <h2 className="text-lg font-semibold">{name}</h2>
@@ -124,9 +124,11 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }:
                     <p className="text-sm whitespace-pre-wrap">{message.text}</p>
                   )}
                   
-                  <p className="absolute -bottom-5 text-[10px] text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity">
-                    <ClientTimestamp timestamp={message.timestamp} />
-                  </p>
+                  {message.timestamp && (
+                    <p className="absolute -bottom-5 text-[10px] text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity">
+                      <ClientTimestamp timestamp={message.timestamp} />
+                    </p>
+                  )}
                 </div>
               </div>
             );

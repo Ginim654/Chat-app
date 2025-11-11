@@ -1,29 +1,51 @@
 "use client";
 
 import { useState, useEffect, useMemo } from 'react';
-import { SidebarProvider, Sidebar, SidebarInset } from '@/components/ui/sidebar';
+import { SidebarProvider, Sidebar, SidebarInset, SidebarTrigger, SidebarHeader } from '@/components/ui/sidebar';
+import { Button } from '@/components/ui/button';
 import { users as mockUsers } from '@/lib/data';
-import type { Chat, Message, User } from '@/lib/data';
+import type { Chat, Message, User, FirestoreUser } from '@/lib/data';
 import { ChatList } from './chat/list';
 import { ChatView } from './chat/view';
 import { useAuth, useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where, addDoc, serverTimestamp, doc } from 'firebase/firestore';
-import { initiateAnonymousSignIn } from '@/firebase/non-blocking-login';
-import { addDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+import { collection, query, where, addDoc, serverTimestamp, getDocs, updateDoc, doc } from 'firebase/firestore';
+import { addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+import { signOut } from 'firebase/auth';
+import { AddContactDialog } from './chat/add-contact-dialog';
+
 
 export function ChatApp() {
   const auth = useAuth();
   const firestore = useFirestore();
   const { user: loggedInUser, isUserLoading } = useUser();
-  const [users, setUsers] = useState<User[]>(mockUsers); // Still using mock users for now
+  const [allUsers, setAllUsers] = useState<User[]>(mockUsers); // For avatar mapping
   const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
+  const [isAddContactOpen, setAddContactOpen] = useState(false);
+
+  const { data: firestoreUsers } = useCollection<FirestoreUser>(collection(firestore, 'users'));
 
   useEffect(() => {
-    if (!loggedInUser && !isUserLoading) {
-      initiateAnonymousSignIn(auth);
+    // A more robust user management would be ideal, but for now we merge firestore users with mock for avatars
+    if (firestoreUsers) {
+        const updatedUsers = firestoreUsers.map(fUser => {
+            const mockUser = mockUsers.find(mUser => mUser.id === fUser.id);
+            return {
+                id: fUser.id,
+                name: fUser.name,
+                email: fUser.email,
+                avatar: mockUser?.avatar || { id: fUser.id, imageUrl: `https://picsum.photos/seed/${fUser.id}/200/200`, description: 'User avatar', imageHint: 'person avatar' },
+                online: true, // Presence should be handled separately
+            };
+        });
+        setAllUsers(prevUsers => {
+            const userMap = new Map(prevUsers.map(u => [u.id, u]));
+            updatedUsers.forEach(u => userMap.set(u.id, u));
+            return Array.from(userMap.values());
+        });
     }
-  }, [loggedInUser, isUserLoading, auth]);
-  
+  }, [firestoreUsers]);
+
+
   const chatsQuery = useMemoFirebase(() => 
     loggedInUser ? query(collection(firestore, 'chats'), where('userIds', 'array-contains', loggedInUser.uid)) : null, 
   [firestore, loggedInUser]);
@@ -31,7 +53,7 @@ export function ChatApp() {
   const { data: chats, isLoading: chatsLoading } = useCollection<Chat>(chatsQuery);
 
   const messagesQuery = useMemoFirebase(() =>
-    selectedChatId ? query(collection(firestore, 'chats', selectedChatId, 'messages')) : null,
+    selectedChatId ? query(collection(firestore, 'chats', selectedChatId, 'messages'), where('chatId', '==', selectedChatId)) : null,
   [firestore, selectedChatId]);
 
   const { data: messages, isLoading: messagesLoading } = useCollection<Message>(messagesQuery);
@@ -49,7 +71,7 @@ export function ChatApp() {
 
 
   const handleSendMessage = (chatId: string, content: { text: string; attachment?: { type: 'image'; url: string } }) => {
-    if (!loggedInUser) return;
+    if (!loggedInUser || !content.text.trim()) return;
     
     const messagesCol = collection(firestore, 'chats', chatId, 'messages');
     
@@ -58,28 +80,86 @@ export function ChatApp() {
       senderId: loggedInUser.uid,
       text: content.text,
       timestamp: serverTimestamp(),
-      attachment: content.attachment,
+      attachment: content.attachment || null,
     };
     
     addDocumentNonBlocking(messagesCol, newMessage);
+
+    const chatRef = doc(firestore, 'chats', chatId);
+    updateDocumentNonBlocking(chatRef, {
+        lastMessage: content.text.trim(),
+        lastMessageTimestamp: serverTimestamp(),
+    });
   };
   
   const loggedInUserDetails = useMemo(() => {
-    if(!loggedInUser) {
-        const anonymousUser: User = { id: 'anonymous', name: 'Anonymous', avatar: { id: 'anon', imageUrl: 'https://picsum.photos/seed/anonym/200/200', description: 'Anonymous User', imageHint: 'person avatar' }, online: true };
-        return anonymousUser;
+     if (!loggedInUser) return null;
+     const foundUser = allUsers.find(u => u.id === loggedInUser.uid);
+     if (foundUser) return foundUser;
+     
+     // Fallback if user is not in the list yet
+     return { id: loggedInUser.uid, name: loggedInUser.email || 'New User', email: loggedInUser.email!, avatar: { id: loggedInUser.uid, imageUrl: `https://picsum.photos/seed/${loggedInUser.uid}/200/200`, description: 'New user avatar', imageHint: 'person avatar' }, online: true };
+  }, [loggedInUser, allUsers]);
+
+  const handleAddContact = async (email: string) => {
+    if (!loggedInUser || !email) return;
+
+    const usersRef = collection(firestore, 'users');
+    const q = query(usersRef, where("email", "==", email));
+    const querySnapshot = await getDocs(q);
+
+    if (querySnapshot.empty) {
+      console.error("User not found");
+      // You should show a toast or error message to the user
+      return;
     }
-    // In a real app, you'd fetch the user profile from Firestore.
-    // For now, we find it in the mock data or create a temporary one.
-    return users.find(u => u.id === loggedInUser.uid) || { id: loggedInUser.uid, name: loggedInUser.email || 'New User', avatar: { id: loggedInUser.uid, imageUrl: `https://picsum.photos/seed/${loggedInUser.uid}/200/200`, description: 'New user avatar', imageHint: 'person avatar' }, online: true };
-  }, [loggedInUser, users]);
 
+    const targetUser = querySnapshot.docs[0].data() as FirestoreUser;
+    const targetUserId = querySnapshot.docs[0].id;
 
-  if (isUserLoading || !loggedInUser) {
+    if (targetUserId === loggedInUser.uid) {
+        console.error("You can't add yourself as a contact");
+        return;
+    }
+
+    const chatsRef = collection(firestore, 'chats');
+    const existingChatQuery = query(chatsRef, 
+        where('type', '==', 'direct'),
+        where('userIds', 'array-contains', loggedInUser.uid)
+    );
+
+    const existingChatSnapshot = await getDocs(existingChatQuery);
+    const chatExists = existingChatSnapshot.docs.some(doc => doc.data().userIds.includes(targetUserId));
+
+    if (chatExists) {
+        console.log("Chat already exists");
+        const existingChat = existingChatSnapshot.docs.find(doc => doc.data().userIds.includes(targetUserId));
+        if(existingChat) {
+          setSelectedChatId(existingChat.id);
+        }
+        setAddContactOpen(false);
+        return;
+    }
+
+    const newChat = {
+        type: 'direct',
+        userIds: [loggedInUser.uid, targetUserId],
+        participants: [loggedInUser.uid, targetUserId], // For compatibility with existing structure
+        createdAt: serverTimestamp(),
+        lastMessage: "Chat created",
+        lastMessageTimestamp: serverTimestamp(),
+    };
+
+    const newChatRef = await addDoc(chatsRef, newChat);
+    setSelectedChatId(newChatRef.id);
+    setAddContactOpen(false);
+  }
+
+  if (isUserLoading || !loggedInUserDetails) {
     return (
         <div className="flex h-screen items-center justify-center bg-background">
             <div className="text-center">
-                <h2 className="text-2xl font-semibold text-foreground">Signing in...</h2>
+                <h2 className="text-2xl font-semibold text-foreground">Loading Chat...</h2>
                 <p className="text-muted-foreground">Please wait while we get things ready.</p>
             </div>
         </div>
@@ -89,25 +169,31 @@ export function ChatApp() {
   const selectedChat = chats?.find(chat => chat.id === selectedChatId);
 
   return (
+    <>
     <div className="w-full h-screen">
       <SidebarProvider>
         <Sidebar collapsible="icon" className="max-w-[350px]">
+          <SidebarHeader>
+            <SidebarTrigger />
+             <Button variant="ghost" onClick={() => signOut(auth)}>Sign Out</Button>
+          </SidebarHeader>
           {chats && (
             <ChatList
               chats={chats}
               selectedChatId={selectedChatId}
               onSelectChat={setSelectedChatId}
               loggedInUser={loggedInUserDetails}
-              users={users}
+              users={allUsers}
+              onAddContact={() => setAddContactOpen(true)}
             />
           )}
         </Sidebar>
         <SidebarInset className="p-0 m-0 md:m-0 md:rounded-none">
-          {selectedChat && messages ? (
+          {selectedChat && messages && loggedInUserDetails ? (
             <ChatView
               chat={selectedChat}
-              messages={messages.sort((a,b) => a.timestamp.seconds - b.timestamp.seconds)}
-              users={users}
+              messages={messages.sort((a,b) => (a.timestamp?.seconds ?? 0) - (b.timestamp?.seconds ?? 0))}
+              users={allUsers}
               loggedInUser={loggedInUserDetails}
               onSendMessage={handleSendMessage}
             />
@@ -122,5 +208,11 @@ export function ChatApp() {
         </SidebarInset>
       </SidebarProvider>
     </div>
+    <AddContactDialog 
+        isOpen={isAddContactOpen}
+        onOpenChange={setAddContactOpen}
+        onAddContact={handleAddContact}
+    />
+    </>
   );
 }
