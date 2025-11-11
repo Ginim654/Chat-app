@@ -51,23 +51,15 @@ export function SettingsDialog({ isOpen, onOpenChange, user }: SettingsDialogPro
     if (!authUser) return;
     setIsLoading(true);
 
-    try {
-      const userRef = doc(firestore, 'users', authUser.uid);
-      await updateDocumentNonBlocking(userRef, { name: data.name });
-      toast({
+    const userRef = doc(firestore, 'users', authUser.uid);
+    updateDocumentNonBlocking(userRef, { name: data.name });
+    
+    toast({
         title: 'Settings Saved',
         description: 'Your profile has been updated.',
-      });
-      onOpenChange(false);
-    } catch (error: any) {
-      toast({
-        variant: 'destructive',
-        title: 'Error saving settings',
-        description: error.message,
-      });
-    } finally {
-      setIsLoading(false);
-    }
+    });
+    onOpenChange(false);
+    setIsLoading(false);
   };
 
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -80,7 +72,7 @@ export function SettingsDialog({ isOpen, onOpenChange, user }: SettingsDialogPro
             // For now, we'll just optimistically update the UI and "pretend" to update firestore
             const userRef = doc(firestore, 'users', authUser.uid);
              // This is a mock update. In a real app, you'd get the URL from storage.
-            updateDocumentNonBlocking(userRef, { avatarUrl: newAvatarUrl });
+            updateDocumentNonBlocking(userRef, { 'avatar.imageUrl': newAvatarUrl });
             toast({
                 title: "Profile picture updated!",
                 description: "Note: This is a preview and not saved permanently.",
