@@ -34,8 +34,12 @@ service cloud.firestore {
      * @principle Enforces document ownership for user profiles.
      */
     match /users/{userId} {
+      function isSignedIn() {
+        return request.auth != null;
+      }
+      
       function isOwner(userId) {
-        return request.auth != null && request.auth.uid == userId;
+        return isSignedIn() && request.auth.uid == userId;
       }
 
       function isExistingOwner(userId) {
@@ -43,7 +47,7 @@ service cloud.firestore {
       }
 
       allow get: if isOwner(userId);
-      allow list: if false;
+      allow list: if isSignedIn();
       allow create: if isOwner(userId) && request.resource.data.id == userId;
       allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
       allow delete: if isExistingOwner(userId);
@@ -127,4 +131,12 @@ service cloud.firestore {
         }
 
       allow get: if isSignedIn() && isChatMember(chatId);
-      allow list: if isSignedIn() && isChatMember(ch
+      allow list: if isSignedIn() && isChatMember(chatId);
+      allow create: if isSignedIn() && isChatMember(chatId);
+      allow update: if isSignedIn() && isExistingChatMember(chatId);
+      allow delete: if isSignedIn() && isExistingChatMember(chatId);
+    }
+  }
+}
+
+    
