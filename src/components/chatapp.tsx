@@ -16,6 +16,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Settings, SettingsDialog } from './settings';
 import { LogOut, Settings as SettingsIcon } from 'lucide-react';
 import { UserAvatar } from './chat/user-avatar';
+import { CreateGroupDialog } from './chat/create-group-dialog';
 
 
 export function ChatApp() {
@@ -26,6 +27,7 @@ export function ChatApp() {
   const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
   const [isAddContactOpen, setAddContactOpen] = useState(false);
   const [isSettingsOpen, setSettingsOpen] = useState(false);
+  const [isCreateGroupOpen, setCreateGroupOpen] = useState(false);
   const { toast } = useToast();
 
   const usersQuery = useMemoFirebase(() => collection(firestore, 'users'), [firestore]);
@@ -172,6 +174,39 @@ export function ChatApp() {
     setAddContactOpen(false);
   }
 
+  const handleCreateGroup = async (groupName: string, memberIds: string[]) => {
+    if (!authUser || !groupName || memberIds.length === 0) {
+        toast({
+            variant: "destructive",
+            title: "Group creation failed",
+            description: "Please provide a group name and select at least one member.",
+        });
+        return;
+    }
+
+    const allMemberIds = [...new Set([authUser.uid, ...memberIds])];
+
+    const newGroupChat = {
+        type: 'group',
+        name: groupName,
+        userIds: allMemberIds,
+        participants: allMemberIds,
+        createdAt: serverTimestamp(),
+        lastMessage: `Group created by ${loggedInUserDetails?.name}`,
+        lastMessageTimestamp: serverTimestamp(),
+    };
+
+    const chatsRef = collection(firestore, 'chats');
+    const newChatRef = await addDoc(chatsRef, newGroupChat);
+    
+    setSelectedChatId(newChatRef.id);
+    setCreateGroupOpen(false);
+    toast({
+        title: "Group created!",
+        description: `Group "${groupName}" has been successfully created.`,
+    });
+};
+
   if (isUserLoading || !loggedInUserDetails) {
     return (
         <div className="flex h-screen items-center justify-center bg-background">
@@ -184,6 +219,7 @@ export function ChatApp() {
   }
 
   const selectedChat = chats?.find(chat => chat.id === selectedChatId);
+  const otherUsers = allUsers.filter(u => u.id !== loggedInUserDetails.id);
 
   return (
     <>
@@ -201,6 +237,7 @@ export function ChatApp() {
               loggedInUser={loggedInUserDetails}
               users={allUsers}
               onAddContact={() => setAddContactOpen(true)}
+              onCreateGroup={() => setCreateGroupOpen(true)}
             />
           )}
            <SidebarFooter>
@@ -256,6 +293,12 @@ export function ChatApp() {
         isOpen={isSettingsOpen}
         onOpenChange={setSettingsOpen}
         user={loggedInUserDetails}
+    />
+    <CreateGroupDialog
+        isOpen={isCreateGroupOpen}
+        onOpenChange={setCreateGroupOpen}
+        users={otherUsers}
+        onCreateGroup={handleCreateGroup}
     />
     </>
   );

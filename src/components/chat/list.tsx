@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from 'react';
-import { Search, Users, Plus } from 'lucide-react';
+import { Search, Users, Plus, UserPlus } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -18,9 +18,10 @@ interface ChatListProps {
   loggedInUser: User;
   users: User[];
   onAddContact: () => void;
+  onCreateGroup: () => void;
 }
 
-export function ChatList({ chats, selectedChatId, onSelectChat, loggedInUser, users, onAddContact }: ChatListProps) {
+export function ChatList({ chats, selectedChatId, onSelectChat, loggedInUser, users, onAddContact, onCreateGroup }: ChatListProps) {
   const [search, setSearch] = useState('');
 
   const getChatDetails = (chat: Chat) => {
@@ -49,9 +50,14 @@ export function ChatList({ chats, selectedChatId, onSelectChat, loggedInUser, us
                 <Users className="w-6 h-6 text-primary" />
                 <h1 className="text-xl font-bold">Chats</h1>
             </div>
-            <Button variant="ghost" size="icon" onClick={onAddContact}>
-                <Plus className="w-5 h-5"/>
-            </Button>
+            <div className='flex items-center'>
+              <Button variant="ghost" size="icon" onClick={onCreateGroup}>
+                  <UserPlus className="w-5 h-5"/>
+              </Button>
+              <Button variant="ghost" size="icon" onClick={onAddContact}>
+                  <Plus className="w-5 h-5"/>
+              </Button>
+            </div>
         </div>
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
