@@ -47,6 +47,7 @@ function CallPage() {
 
   const chatId = params.chatId as string;
   const isVideoCall = searchParams.get('video') === 'true';
+  const isCaller = searchParams.get('caller') === 'true';
 
   const chatRef = useMemoFirebase(() => chatId ? doc(firestore, 'chats', chatId) : null, [firestore, chatId]);
   const { data: chat } = useDoc<Chat>(chatRef);
@@ -81,7 +82,6 @@ function CallPage() {
                 localVideoRef.current.srcObject = stream;
             }
             setHasMediaPermission(true);
-            return stream;
         } catch (error) {
             console.error('Error accessing camera/mic:', error);
             setHasMediaPermission(false);
@@ -90,7 +90,6 @@ function CallPage() {
                 title: 'Media Access Denied',
                 description: 'Please enable camera and microphone permissions.',
             });
-            return null;
         }
     };
 
@@ -103,15 +102,15 @@ function CallPage() {
 
 
   useEffect(() => {
-    if (!hasMediaPermission || !authUser?.uid || !otherUserId || !firestore || !chatId) {
+    if (!hasMediaPermission || !authUser?.uid || !firestore || !chatId || !otherUserId) {
         return;
     }
 
     let isCallActive = true;
+    let unsubscribeCallDoc: (()=>void) | undefined;
+    let unsubscribeCandidates: (()=>void) | undefined;
 
-    const setupCall = async () => {
-        if (!localStream.current || !otherUserId) return;
-
+    const setupPeerConnection = () => {
         pc.current = new RTCPeerConnection(servers);
         
         const remoteMediaStream = new MediaStream();
@@ -120,7 +119,7 @@ function CallPage() {
             remoteVideoRef.current.srcObject = remoteMediaStream;
         }
 
-        localStream.current.getTracks().forEach(track => {
+        localStream.current?.getTracks().forEach(track => {
             pc.current?.addTrack(track, localStream.current!);
         });
         
@@ -136,11 +135,17 @@ function CallPage() {
                 remoteMediaStream.addTrack(track);
             });
         };
+    };
+
+    const setupCall = async () => {
+        if (!localStream.current) return;
+        
+        setupPeerConnection();
+        if (!pc.current) return;
 
         const callDocRef = doc(collection(firestore, 'calls'));
         const offerCandidates = collection(callDocRef, 'offerCandidates');
-        const answerCandidates = collection(callDocRef, 'answerCandidates');
-
+        
         setCallId(callDocRef.id);
 
         pc.current.onicecandidate = async (event) => {
@@ -159,16 +164,17 @@ function CallPage() {
         
         await setDoc(callDocRef, { offer, callerId: authUser.uid, calleeId: otherUserId, chatId: chatId });
 
-        const unsubscribeCallDoc = onSnapshot(callDocRef, (snapshot) => {
+        unsubscribeCallDoc = onSnapshot(callDocRef, (snapshot) => {
             if (!isCallActive) return;
             const data = snapshot.data();
-            if (!pc.current?.currentRemoteDescription && data?.answer) {
+            if (pc.current && !pc.current.currentRemoteDescription && data?.answer) {
                 const answerDescription = new RTCSessionDescription(data.answer);
-                pc.current?.setRemoteDescription(answerDescription);
+                pc.current.setRemoteDescription(answerDescription);
             }
         });
-
-        const unsubscribeAnswerCandidates = onSnapshot(answerCandidates, (snapshot) => {
+        
+        const answerCandidates = collection(callDocRef, 'answerCandidates');
+        unsubscribeCandidates = onSnapshot(answerCandidates, (snapshot) => {
             if (!isCallActive) return;
             snapshot.docChanges().forEach((change) => {
                 if (change.type === 'added') {
@@ -177,46 +183,19 @@ function CallPage() {
                 }
             });
         });
-
-        return () => {
-            unsubscribeCallDoc();
-            unsubscribeAnswerCandidates();
-        }
     };
     
     const answerCall = async () => {
         if (!localStream.current) return;
+
         const callIdFromParams = searchParams.get('callId');
         if (!callIdFromParams) return;
         setCallId(callIdFromParams);
-
-        pc.current = new RTCPeerConnection(servers);
-
-        const remoteMediaStream = new MediaStream();
-        setRemoteStream(remoteMediaStream);
-        if (remoteVideoRef.current) {
-            remoteVideoRef.current.srcObject = remoteMediaStream;
-        }
-
-        localStream.current.getTracks().forEach(track => {
-            pc.current?.addTrack(track, localStream.current!);
-        });
-
-        pc.current.onconnectionstatechange = () => {
-          if (pc.current?.connectionState === 'connected') {
-            setIsCallConnected(true);
-            setCallStartTime(new Date());
-          }
-        }
-
-        pc.current.ontrack = (event) => {
-            event.streams[0].getTracks().forEach(track => {
-                remoteMediaStream.addTrack(track);
-            });
-        };
+        
+        setupPeerConnection();
+        if (!pc.current) return;
 
         const callDocRef = doc(firestore, 'calls', callIdFromParams);
-        const offerCandidates = collection(callDocRef, 'offerCandidates');
         const answerCandidates = collection(callDocRef, 'answerCandidates');
 
         pc.current.onicecandidate = async (event) => {
@@ -237,8 +216,9 @@ function CallPage() {
             };
 
             await updateDoc(callDocRef, { answer });
-
-            const unsubscribeOfferCandidates = onSnapshot(offerCandidates, (snapshot) => {
+            
+            const offerCandidates = collection(callDocRef, 'offerCandidates');
+            unsubscribeCandidates = onSnapshot(offerCandidates, (snapshot) => {
                 if (!isCallActive) return;
                 snapshot.docChanges().forEach((change) => {
                     if (change.type === 'added') {
@@ -247,28 +227,27 @@ function CallPage() {
                     }
                 });
             });
-            return () => unsubscribeOfferCandidates();
         }
     };
     
-    let unsubscribe: (()=>void) | undefined;
-    if (searchParams.get('caller') === 'true') {
-        setupCall().then(cleanup => { unsubscribe = cleanup });
+    if (isCaller) {
+        setupCall();
     } else {
-        answerCall().then(cleanup => { unsubscribe = cleanup });
+        answerCall();
     }
     
     return () => {
         isCallActive = false;
-        if (unsubscribe) unsubscribe();
+        if (unsubscribeCallDoc) unsubscribeCallDoc();
+        if (unsubscribeCandidates) unsubscribeCandidates();
         pc.current?.close();
         pc.current = null;
-        if (callId && searchParams.get('caller') === 'true') {
+        if (callId && isCaller) {
             const callDocRef = doc(firestore, 'calls', callId);
             deleteDoc(callDocRef).catch(e => console.error("Error cleaning up call document:", e));
         }
     }
-  }, [hasMediaPermission, authUser?.uid, otherUserId, firestore, chatId, searchParams]);
+  }, [hasMediaPermission, authUser?.uid, firestore, chatId, otherUserId, isCaller]);
 
   const logCall = async (status: 'ended' | 'missed') => {
     if (!chatId || !authUser?.uid) return;
@@ -293,13 +272,15 @@ function CallPage() {
     const wasConnected = !!pc.current?.currentRemoteDescription;
     pc.current?.close();
     
-    if (wasConnected) {
-        await logCall('ended');
-    } else {
-        await logCall('missed');
+    if (isCaller) {
+      if (wasConnected) {
+          await logCall('ended');
+      } else {
+          await logCall('missed');
+      }
     }
     
-    if (callId) {
+    if (callId && isCaller) {
         const callDocRef = doc(firestore, 'calls', callId);
         await deleteDoc(callDocRef);
     }
@@ -333,7 +314,7 @@ function CallPage() {
         <div className="text-center">
           {otherUser ? <UserAvatar user={otherUser} className="w-32 h-32 mx-auto border-4 border-gray-600" /> : <div className="w-32 h-32 rounded-full bg-gray-700 mx-auto" /> }
           <h2 className="mt-4 text-4xl font-bold">{otherUser?.name || 'Connecting...'}</h2>
-          <p className="text-lg text-gray-400">{isCallConnected ? 'Connected' : 'Calling...'}</p>
+          <p className="text-lg text-gray-400">{isCallConnected ? 'Connected' : (isCaller ? 'Calling...' : 'Ringing...')}</p>
         </div>
       </div>
 

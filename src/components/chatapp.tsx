@@ -43,14 +43,15 @@ export function ChatApp() {
     
         const callsQuery = query(
           collection(firestore, 'calls'), 
-          where('calleeId', '==', authUser.uid),
-          where('answer', '==', null)
+          where('calleeId', '==', authUser.uid)
         );
 
         const unsubscribe = onSnapshot(callsQuery, async (snapshot) => {
           for (const change of snapshot.docChanges()) {
             if (change.type === 'added') {
               const call = change.doc.data();
+              if (call.answer) continue; // Already answered call, ignore.
+              
               const callerDoc = await getDoc(doc(firestore, 'users', call.callerId));
               if (callerDoc.exists()) {
                   const callerData = callerDoc.data() as FirestoreUser;
@@ -430,7 +431,7 @@ export function ChatApp() {
         onCreateGroup={handleCreateGroup}
     />
     {incomingCall && (
-      <AlertDialog open onOpenChange={() => setIncomingCall(null)}>
+      <AlertDialog open onOpenChange={(open) => { if(!open) handleDeclineCall() } }>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Incoming Call</AlertDialogTitle>
@@ -448,3 +449,5 @@ export function ChatApp() {
     </>
   );
 }
+
+    
