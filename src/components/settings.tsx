@@ -19,11 +19,12 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { UserAvatar } from './chat/user-avatar';
 import { useToast } from '@/hooks/use-toast';
-import { useFirestore, useUser } from '@/firebase';
+import { useAuth, useFirestore, useUser } from '@/firebase';
 import { doc } from 'firebase/firestore';
 import { updateDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import type { User } from '@/lib/data';
 import { useTheme } from 'next-themes';
+import { signOut } from 'firebase/auth';
 
 interface SettingsDialogProps {
   isOpen: boolean;
@@ -37,6 +38,7 @@ const settingsSchema = z.object({
 
 export function SettingsDialog({ isOpen, onOpenChange, user }: SettingsDialogProps) {
   const firestore = useFirestore();
+  const auth = useAuth();
   const { user: authUser } = useUser();
   const { toast } = useToast();
   const { theme, setTheme } = useTheme();
@@ -80,7 +82,7 @@ export function SettingsDialog({ isOpen, onOpenChange, user }: SettingsDialogPro
         reader.onload = (e) => {
             const newAvatarUrl = e.target?.result as string;
             const userRef = doc(firestore, 'users', authUser.uid);
-            updateDocumentNonBlocking(userRef, { 'avatar.imageUrl': newAvatarUrl });
+            updateDocumentNonBlocking(userRef, { avatar: { imageUrl: newAvatarUrl, imageHint: user.avatar.imageHint, description: user.avatar.description, id: user.avatar.id } });
             toast({
                 title: "Profile picture updated!",
                 description: "Your new picture has been saved.",
@@ -141,11 +143,16 @@ export function SettingsDialog({ isOpen, onOpenChange, user }: SettingsDialogPro
               />
           </div>
           
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" disabled={isLoading}>
-              {isLoading ? 'Saving...' : 'Save Changes'}
+          <DialogFooter className="sm:justify-between">
+            <Button type="button" variant="destructive" onClick={() => signOut(auth)}>
+              Sign Out
             </Button>
+            <div className="flex gap-2">
+              <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+              <Button type="submit" disabled={isLoading}>
+                {isLoading ? 'Saving...' : 'Save Changes'}
+              </Button>
+            </div>
           </DialogFooter>
         </form>
       </DialogContent>

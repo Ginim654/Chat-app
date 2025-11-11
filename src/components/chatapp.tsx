@@ -14,7 +14,7 @@ import { signOut } from 'firebase/auth';
 import { AddContactDialog } from './chat/add-contact-dialog';
 import { useToast } from '@/hooks/use-toast';
 import { Settings, SettingsDialog } from './settings';
-import { LogOut, Settings as SettingsIcon } from 'lucide-react';
+import { Settings as SettingsIcon } from 'lucide-react';
 import { UserAvatar } from './chat/user-avatar';
 import { CreateGroupDialog } from './chat/create-group-dialog';
 
@@ -248,18 +248,11 @@ export function ChatApp() {
                         <span className='w-full'>Settings</span>
                     </SidebarMenuButton>
                 </SidebarMenuItem>
-                 <SidebarMenuItem>
-                    <SidebarMenuButton onClick={() => signOut(auth)} tooltip="Sign Out">
-                        <LogOut />
-                         <span className='w-full'>Sign Out</span>
-                    </SidebarMenuButton>
-                </SidebarMenuItem>
             </SidebarMenu>
             <div className="flex items-center gap-3 p-3">
                 <UserAvatar user={loggedInUserDetails} className="w-10 h-10" />
                 <div className="flex flex-col text-sm">
                     <span className="font-semibold text-sidebar-foreground">{loggedInUserDetails.name}</span>
-                    <span className="text-muted-foreground">{loggedInUserDetails.email}</span>
                 </div>
             </div>
         </SidebarFooter>
