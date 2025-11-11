@@ -359,6 +359,13 @@ export function ChatApp() {
     };
     await addDoc(messagesCol, callMessage);
     
+    // Update chat last message
+    const chatDocRef = doc(firestore, 'chats', chatId);
+    await updateDoc(chatDocRef, {
+        lastMessage: 'Call declined',
+        lastMessageTimestamp: serverTimestamp(),
+    });
+
     // Delete call document
     const callDocRef = doc(firestore, 'calls', callId);
     await deleteDoc(callDocRef);

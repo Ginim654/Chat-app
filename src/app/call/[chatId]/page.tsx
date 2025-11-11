@@ -11,6 +11,7 @@ import type { Chat, User as ChatUser, FirestoreUser, Message } from '@/lib/data'
 import { doc, collection, addDoc, onSnapshot, updateDoc, getDoc, setDoc, deleteDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
 import { UserAvatar } from '@/components/chat/user-avatar';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
+import { updateDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 
 const servers = {
   iceServers: [
@@ -131,10 +132,6 @@ function CallPage() {
                 remoteMediaStream.addTrack(track);
             });
         };
-        
-        localStream.current?.getTracks().forEach(track => {
-            pc.current?.addTrack(track, localStream.current!);
-        });
     };
 
     const setupCall = async () => {
@@ -142,6 +139,10 @@ function CallPage() {
         
         setupPeerConnection();
         if (!pc.current) return;
+
+        localStream.current?.getTracks().forEach(track => {
+            pc.current?.addTrack(track, localStream.current!);
+        });
 
         const callDocRef = doc(collection(firestore, 'calls'));
         const offerCandidates = collection(callDocRef, 'offerCandidates');
@@ -195,6 +196,10 @@ function CallPage() {
         setupPeerConnection();
         if (!pc.current) return;
         
+        localStream.current?.getTracks().forEach(track => {
+            pc.current?.addTrack(track, localStream.current!);
+        });
+
         const callDocRef = doc(firestore, 'calls', callIdFromParams);
         const answerCandidates = collection(callDocRef, 'answerCandidates');
 
@@ -245,15 +250,17 @@ function CallPage() {
     }
   }, [hasMediaPermission, authUser?.uid, firestore, chatId, otherUserId, isCaller, searchParams]);
 
-  const logCall = async (currentChatId: string, status: 'ended' | 'missed') => {
+  const logCall = async (currentChatId: string, status: 'ended' | 'missed' | 'declined') => {
     if (!currentChatId || !authUser?.uid) return;
     const duration = callStartTime ? Math.round((new Date().getTime() - callStartTime.getTime()) / 1000) : 0;
     
     const messagesCol = collection(firestore, 'chats', currentChatId, 'messages');
+    const callMessageText = status === 'ended' ? 'Call ended' : (status === 'missed' ? 'Missed call' : 'Call declined');
+    
     const callMessage: Omit<Message, 'id'> = {
       chatId: currentChatId,
       senderId: authUser.uid,
-      text: status === 'ended' ? 'Call ended' : (status === 'missed' ? 'Missed call' : 'Call declined'),
+      text: callMessageText,
       timestamp: serverTimestamp() as Timestamp,
       type: 'call',
       call: {
@@ -262,30 +269,46 @@ function CallPage() {
       }
     };
     await addDoc(messagesCol, callMessage);
+    
+    // Also update the chat's last message timestamp
+    const chatDocRef = doc(firestore, 'chats', currentChatId);
+    let lastMessageText = '';
+    if (status === 'ended') {
+        lastMessageText = `Call ended · ${duration}s`;
+    } else if (status === 'missed') {
+        lastMessageText = isCaller ? 'Call not answered' : 'Missed call';
+    } else {
+        lastMessageText = 'Call declined';
+    }
+    updateDocumentNonBlocking(chatDocRef, {
+        lastMessage: lastMessageText,
+        lastMessageTimestamp: serverTimestamp(),
+    });
   }
 
   const handleHangUp = async () => {
     const wasConnected = !!pc.current?.currentRemoteDescription;
     
-    // Always use the chatId from URL params for logging
     const currentChatId = params.chatId as string;
 
-    if (isCaller) {
-      if (wasConnected) {
-          await logCall(currentChatId, 'ended');
-      } else {
-          await logCall(currentChatId, 'missed');
-      }
-    } else { // Callee hangs up
-        if(wasConnected) {
-            await logCall(currentChatId, 'ended');
+    if (currentChatId) {
+        if (isCaller) {
+            await logCall(currentChatId, wasConnected ? 'ended' : 'missed');
+        } else {
+            if (wasConnected) {
+                await logCall(currentChatId, 'ended');
+            } else {
+                // If callee hangs up before connecting, it's a declined call
+                await logCall(currentChatId, 'declined');
+            }
         }
     }
     
-    if (callId && isCaller) {
+    if (callId) {
         const callDocRef = doc(firestore, 'calls', callId);
         await deleteDoc(callDocRef).catch(e => console.error("Error cleaning up call document:", e));
     }
+
     pc.current?.close();
     router.push('/');
   };
@@ -383,3 +406,5 @@ export default function CallPageWrapper() {
         </Suspense>
     )
 }
+
+    
