@@ -85,7 +85,7 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }:
   return (
     <div className="flex flex-col h-full bg-background">
       {/* Top Bar */}
-      <div className="flex items-center justify-between p-4 border-b flex-shrink-0">
+      <div className="flex items-center justify-between p-4 border-b">
         <div className="flex items-center gap-4">
           <div className="flex -space-x-2 overflow-hidden">
             {participants.slice(0, 3).map(p => p ? <UserAvatar key={p.id} user={p} className="w-10 h-10" /> : null)}
@@ -155,7 +155,7 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }:
       <Separator />
 
       {/* Message Form */}
-      <div className="p-4 bg-background/80 backdrop-blur-sm flex-shrink-0">
+      <div className="p-4 bg-background/80 backdrop-blur-sm">
         <form onSubmit={handleSubmit} className="flex items-center gap-4">
           <div className="relative flex-1">
             <Input
