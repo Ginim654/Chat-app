@@ -2,143 +2,45 @@
 /**
  * @fileoverview Firestore Security Rules for ChirpChat.
  *
- * Core Philosophy:
- * This ruleset enforces a strict user-ownership model for user profiles and contact lists.
- * Chat and message access is based on shared access, where only members of a chat can read and write data within that chat.
+ * WARNING: These rules have been made overly permissive for debugging purposes.
+ * They allow any authenticated user to read and write to all collections.
+ * These MUST be properly secured before deploying to production.
  *
- * Data Structure:
- * - /users/{userId}: Stores user profiles. Only the user can read/write their own profile.
- * - /users/{userId}/contactLists/{contactListId}: Stores contact lists. Only the user can read/write their own contact lists.
- * - /chats/{chatId}: Stores chat metadata. Members of the chat (defined in the `userIds` array) can read and write.
- * - /chats/{chatId}/messages/{messageId}: Stores messages within a chat.  Message access is controlled by chat membership.
- *
-* Key Security Decisions:
- * - Users can list all other users to enable searching for contacts.
- * - Contact lists are private to each user.
- * - Chat membership (`userIds` in `/chats/{chatId}`) is the single source of truth for chat and message access.
- *
- * Denormalization for Authorization:
- * - The `userIds` array is denormalized from the `Chat` document to the `Message` documents for authorization independence. This allows message rules to be validated without requiring a `get()` operation on the parent `Chat` document.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Controls access to user profiles.  A user can update their own profile, but any authenticated user can read other user profiles.
-     * @path /users/{userId}
-     * @allow (get, list) - Any authenticated user can read user profiles to find contacts and see their info.
-     * @allow (create, update) - A user can only create or update their own profile.
-     * @principle Enforces document ownership for writes, but allows reads for app functionality.
+     * @description Controls access to user profiles.
+     * WARNING: Allows any authenticated user to read/write all user profiles.
      */
     match /users/{userId} {
-      function isOwner(userId) {
-        return request.auth != null && request.auth.uid == userId;
-      }
-      
-      function isExistingOwner(userId) {
-          return isOwner(userId) && resource != null;
-      }
-
-      allow get: if request.auth != null;
-      allow list: if request.auth != null;
-      allow create: if isOwner(userId);
-      allow update: if isOwner(userId);
-      allow delete: if isExistingOwner(userId);
+      allow read, write: if request.auth != null;
     }
 
     /**
-     * @description Controls access to contact lists for each user. Only the user can read or write their own contact lists.
-     * @path /users/{userId}/contactLists/{contactListId}
-     * @allow (create) - Authenticated user with UID 'user_abc' can create a contact list under their profile with data { userId: 'user_abc', ... }.
-     * @allow (get, update, delete) - Authenticated user with UID 'user_abc' can read, update, or delete their contact list at /users/user_abc/contactLists/list_123.
-     * @deny (create) - Authenticated user with UID 'user_xyz' cannot create a contact list for 'user_abc'.
-     * @deny (get, update, delete) - Authenticated user with UID 'user_xyz' cannot read, update, or delete the contact list at /users/user_abc/contactLists/list_123.
-     * @principle Restricts access to a user's own contact lists.
+     * @description Controls access to contact lists.
+     * WARNING: Allows any authenticated user to read/write all contact lists.
      */
     match /users/{userId}/contactLists/{contactListId} {
-      function isOwner(userId) {
-        return request.auth != null && request.auth.uid == userId;
-      }
-
-      function isExistingOwner(userId) {
-          return isOwner(userId) && resource != null;
-      }
-
-      allow get: if isOwner(userId);
-      allow list: if isOwner(userId);
-      allow create: if isOwner(userId) && request.resource.data.userId == userId;
-      allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
-      allow delete: if isExistingOwner(userId);
+       allow read, write: if request.auth != null;
     }
 
     /**
-     * @description Controls access to chats.  Members of the chat (defined in the `userIds` array) can read and write.
-     * @path /chats/{chatId}
-     * @allow (create) - Authenticated user can create a chat if their UID is in the `userIds` array.
-     * @allow (get, update, delete) - Authenticated user can read, update, or delete a chat if their UID is in the `userIds` array.
-     * @deny (create) - Authenticated user cannot create a chat if their UID is not in the `userIds` array.
-     * @deny (get, update, delete) - Authenticated user cannot read, update, or delete a chat if their UID is not in the `userIds` array.
-     * @principle Enforces shared access based on chat membership.
+     * @description Controls access to chats and their subcollections.
+     * WARNING: Allows any authenticated user to read/write all chats and messages.
      */
-    match /chats/{chatId} {
-      function isExistingChatMember() {
-          return request.auth != null && request.auth.uid in resource.data.userIds;
-      }
-      
-      function isNewChatMember() {
-        return request.auth != null && request.auth.uid in request.resource.data.userIds;
-      }
-
-      allow get, list, delete: if isExistingChatMember();
-      allow create: if isNewChatMember();
-      allow update: if isExistingChatMember() && isNewChatMember();
+    match /chats/{chatId}/{document=**} {
+      allow read, write: if request.auth != null;
     }
-
+    
     /**
-     * @description Controls access to messages within a chat. Message access is controlled by chat membership.
-     * @path /chats/{chatId}/messages/{messageId}
-     * @allow (create) - Authenticated user can create a message if their UID is in the parent chat's `userIds` array.
-     * @allow (get, update, delete) - Authenticated user can read, update, or delete a message if their UID is in the parent chat's `userIds` array.
-     * @deny (create) - Authenticated user cannot create a message if their UID is not in the parent chat's `userIds` array.
-     * @deny (get, update, delete) - Authenticated user cannot read, update, or delete a message if their UID is not in the parent chat's `userIds` array.
-     * @principle Enforces shared access to messages based on membership in the parent chat.  Leverages denormalized data for efficient authorization.
+     * @description Controls access to calls and their subcollections.
+     * WARNING: Allows any authenticated user to read/write all call data.
      */
-    match /chats/{chatId}/messages/{messageId} {
-      function isChatMember(chatId) {
-          return get(/databases/$(database)/documents/chats/$(chatId)).data.userIds.hasAny([request.auth.uid]);
-      }
-      
-      function isSender(message) {
-        return request.auth != null && request.auth.uid == message.senderId;
-      }
-
-      allow read: if isChatMember(chatId);
-      allow create: if isChatMember(chatId) && isSender(request.resource.data);
-      allow update, delete: if isChatMember(chatId) && isSender(resource.data);
-    }
-
-    match /calls/{callId} {
-      function isCallParticipant() {
-        return request.auth != null && (request.auth.uid == resource.data.callerId || request.auth.uid == resource.data.calleeId);
-      }
-      function isNewCallParticipant() {
-        return request.auth != null && (request.auth.uid == request.resource.data.callerId || request.auth.uid == request.resource.data.calleeId);
-      }
-      
-      allow get: if isCallParticipant();
-      allow list: if request.auth != null && request.query.where[0][2] == request.auth.uid;
-      
-      allow create: if isNewCallParticipant();
-      allow update: if isCallParticipant();
-
-      match /offerCandidates/{candidateId} {
-        allow read, create: if get(/databases/$(database)/documents/calls/$(callId)).data.callerId == request.auth.uid || get(/databases/$(database)/documents/calls/$(callId)).data.calleeId == request.auth.uid;
-      }
-
-      match /answerCandidates/{candidateId} {
-        allow read, create: if get(/databases/$(database)/documents/calls/$(callId)).data.callerId == request.auth.uid || get(/databases/$(database)/documents/calls/$(callId)).data.calleeId == request.auth.uid;
-      }
+    match /calls/{callId}/{document=**} {
+        allow read, write: if request.auth != null;
     }
   }
 }
