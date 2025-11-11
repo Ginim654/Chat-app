@@ -302,6 +302,7 @@ export function ChatApp() {
   const otherUsers = allUsers.filter(u => u.id !== loggedInUserDetails.id);
   
   const handleAnswerCall = () => {
+    if (!incomingCall) return;
     const isVideo = incomingCall.offer.sdp.includes('m=video');
     router.push(`/call/${incomingCall.chatId}?callId=${incomingCall.id}${isVideo ? '&video=true' : ''}`);
     setIncomingCall(null);

@@ -1,0 +1,307 @@
+{
+  "entities": {
+    "User": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "User",
+      "type": "object",
+      "description": "Represents a user in the ChirpChat application.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the User entity."
+        },
+        "username": {
+          "type": "string",
+          "description": "The user's username."
+        },
+        "email": {
+          "type": "string",
+          "description": "The user's email address.",
+          "format": "email"
+        },
+        "phone": {
+          "type": "string",
+          "description": "The user's phone number."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Timestamp indicating when the user was created.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "username",
+        "email",
+        "createdAt"
+      ]
+    },
+    "Message": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Message",
+      "type": "object",
+      "description": "Represents a message sent between users or in a group chat.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Message entity."
+        },
+        "senderId": {
+          "type": "string",
+          "description": "Reference to User. (Relationship: User 1:N Message) The ID of the user who sent the message."
+        },
+        "content": {
+          "type": "string",
+          "description": "The text content of the message."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "Timestamp indicating when the message was sent.",
+          "format": "date-time"
+        },
+        "chatId": {
+          "type": "string",
+          "description": "Reference to Chat. (Relationship: Chat 1:N Message) The ID of the chat the message belongs to."
+        },
+        "mediaUrl": {
+          "type": "string",
+          "description": "URL of the media (image, video) attached to the message (optional).",
+          "format": "uri"
+        }
+      },
+      "required": [
+        "id",
+        "senderId",
+        "content",
+        "timestamp",
+        "chatId"
+      ]
+    },
+    "Chat": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Chat",
+      "type": "object",
+      "description": "Represents a direct chat between two users or a group chat.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Chat entity."
+        },
+        "type": {
+          "type": "string",
+          "description": "The type of chat: 'direct' or 'group'.",
+          "format": "enum",
+          "items": {
+            "type": "string"
+          }
+        },
+        "name": {
+          "type": "string",
+          "description": "The name of the chat (for group chats).",
+          "format": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Timestamp indicating when the chat was created.",
+          "format": "date-time"
+        },
+        "userIds": {
+          "type": "array",
+          "description": "References to User. (Relationship: User N:N Chat) Array of user ids that are part of the chat.",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "createdAt",
+        "userIds"
+      ]
+    },
+    "ContactList": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "ContactList",
+      "type": "object",
+      "description": "Represents a user's contact list.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the ContactList entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to User. (Relationship: User 1:N ContactList) The ID of the user owning the contact list."
+        },
+        "contactIds": {
+          "type": "array",
+          "description": "References to User. (Relationship: User N:N ContactList) Array of user IDs in the contact list.",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "contactIds"
+      ]
+    },
+    "Call": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Call",
+      "description": "Represents a WebRTC call, containing signaling information.",
+      "type": "object",
+      "properties": {
+        "callerId": {
+          "type": "string"
+        },
+        "calleeId": {
+          "type": "string"
+        },
+        "chatId": {
+          "type": "string"
+        },
+        "offer": {
+          "type": "object",
+          "properties": {
+            "type": { "type": "string" },
+            "sdp": { "type": "string" }
+          }
+        },
+        "answer": {
+          "type": "object",
+          "properties": {
+            "type": { "type": "string" },
+            "sdp": { "type": "string" }
+          }
+        }
+      }
+    },
+    "IceCandidate": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "IceCandidate",
+      "description": "Represents a WebRTC ICE candidate.",
+      "type": "object",
+      "properties": {
+        "candidate": { "type": "string" },
+        "sdpMid": { "type": "string" },
+        "sdpMLineIndex": { "type": "number" }
+      }
+    }
+  },
+  "auth": {
+    "providers": [
+      "email"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "User",
+          "schema": {
+            "$ref": "#/backend/entities/User"
+          },
+          "description": "Stores user profiles.  Authorization is based on the `userId` path parameter; only the user can read/write their profile.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier for the. "
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/contactLists/{contactListId}",
+        "definition": {
+          "entityName": "ContactList",
+          "schema": {
+            "$ref": "#/backend/entities/ContactList"
+          },
+          "description": "Stores contact lists for each user. Authorization is based on the `userId` path parameter; only the user can read/write their contact list.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier for the user."
+            },
+            {
+              "name": "contactListId",
+              "description": "The unique identifier for the contact list."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/chats/{chatId}",
+        "definition": {
+          "entityName": "Chat",
+          "schema": {
+            "$ref": "#/backend/entities/Chat"
+          },
+          "description": "Stores chat metadata, including type (direct/group), name (for group chats), creation timestamp, and user IDs.  The `userIds` array determines read/write access for chat members.",
+          "params": [
+            {
+              "name": "chatId",
+              "description": "The unique identifier for the chat."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/chats/{chatId}/messages/{messageId}",
+        "definition": {
+          "entityName": "Message",
+          "schema": {
+            "$ref": "#/backend/entities/Message"
+          },
+          "description": "Stores messages within a chat. Includes denormalized `userIds` from the parent `chat` document for authorization independence.",
+          "params": [
+            {
+              "name": "chatId",
+              "description": "The unique identifier for the chat."
+            },
+            {
+              "name": "messageId",
+              "description": "The unique identifier for the message."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/calls/{callId}",
+        "definition": {
+          "entityName": "Call",
+          "schema": {
+            "$ref": "#/backend/entities/Call"
+          },
+          "description": "Stores WebRTC signaling data for a call."
+        }
+      },
+      {
+        "path": "/calls/{callId}/offerCandidates/{candidateId}",
+        "definition": {
+          "entityName": "IceCandidate",
+          "schema": {
+            "$ref": "#/backend/entities/IceCandidate"
+          },
+          "description": "Stores ICE candidates from the caller."
+        }
+      },
+      {
+        "path": "/calls/{callId}/answerCandidates/{candidateId}",
+        "definition": {
+          "entityName": "IceCandidate",
+          "schema": {
+            "$ref": "#/backend/entities/IceCandidate"
+          },
+          "description": "Stores ICE candidates from the callee."
+        }
+      }
+    ],
+    "reasoning": "The Firestore data structure is designed to support a real-time messaging application (ChirpChat) with features like direct messaging, group chats, and media sharing. The structure prioritizes real-time updates and authorization independence to ensure security and scalability. \n\nTo achieve Authorization Independence (CRITICAL), the `userIds` array from the `Chat` entity is denormalized into the `messages` subcollection. This allows security rules for messages to be validated without needing to `get()` the parent `chat` document. \n\nFor real-time updates, the structure leverages Firestore's ability to stream changes to collections and documents using websockets. \n\nThe data structure also follows structural segregation principles. User-specific data is stored under `/users/{userId}`, while collaborative chat data resides in the `/chats/{chatId}` collection. This segregation simplifies security rules and improves data management. The path `/users/{userId}/contactLists/{contactListId}` ensures clear ownership and simplifies access control for contact lists.\n\nTo support QAPs (Rules are not Filters), the structure employs segregation where needed. For example, all messages within a chat have the same access control, allowing secure list operations. The membership map (`userIds` in `Chat`) is used to determine access to chat messages, enabling efficient and secure retrieval of messages for authorized users."
+  }
+}
+    

@@ -48,7 +48,7 @@ function CallPage() {
   const chatRef = useMemoFirebase(() => chatId ? doc(firestore, 'chats', chatId) : null, [firestore, chatId]);
   const { data: chat } = useDoc<Chat>(chatRef);
 
-  const otherUserId = useMemo(() => chat?.participants.find(p => p !== authUser?.uid), [chat, authUser]);
+  const otherUserId = useMemo(() => chat?.userIds.find(p => p !== authUser?.uid), [chat, authUser]);
   const userRef = useMemoFirebase(() => otherUserId ? doc(collection(firestore, 'users'), otherUserId) : null, [firestore, otherUserId]);
   const { data: otherFirestoreUser } = useDoc<FirestoreUser>(userRef);
 
@@ -135,7 +135,7 @@ function CallPage() {
             type: offerDescription.type,
         };
 
-        await setDoc(callDocRef, { offer, callerId: authUser.uid, calleeId: otherUserId });
+        await setDoc(callDocRef, { offer, callerId: authUser.uid, calleeId: otherUserId, chatId: chatId });
 
         onSnapshot(callDocRef, (snapshot) => {
             const data = snapshot.data();
