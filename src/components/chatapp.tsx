@@ -43,7 +43,8 @@ export function ChatApp() {
     
         const callsQuery = query(
           collection(firestore, 'calls'), 
-          where('calleeId', '==', authUser.uid)
+          where('calleeId', '==', authUser.uid),
+          where('answer', '==', null)
         );
 
         const unsubscribe = onSnapshot(callsQuery, async (snapshot) => {
@@ -335,10 +336,18 @@ export function ChatApp() {
   const handleDeclineCall = async () => {
     if (!incomingCall || !authUser) return;
     
+    const { chatId, id: callId } = incomingCall;
+
+    if (!chatId || !callId) {
+        console.error("Cannot decline call: chatId or callId is missing from incomingCall object.");
+        setIncomingCall(null);
+        return;
+    }
+
     // Log declined call message
-    const messagesCol = collection(firestore, 'chats', incomingCall.chatId, 'messages');
+    const messagesCol = collection(firestore, 'chats', chatId, 'messages');
     const callMessage: Omit<Message, 'id'> = {
-      chatId: incomingCall.chatId,
+      chatId: chatId,
       senderId: authUser.uid,
       text: 'Call declined',
       timestamp: serverTimestamp() as Timestamp,
@@ -351,7 +360,7 @@ export function ChatApp() {
     await addDoc(messagesCol, callMessage);
     
     // Delete call document
-    const callDocRef = doc(firestore, 'calls', incomingCall.id);
+    const callDocRef = doc(firestore, 'calls', callId);
     await deleteDoc(callDocRef);
     
     setIncomingCall(null);
