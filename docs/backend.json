@@ -1,3 +1,4 @@
+
 {
   "entities": {
     "User": {
@@ -111,6 +112,13 @@
           "items": {
             "type": "string"
           }
+        },
+        "unreadCount": {
+            "type": "object",
+            "description": "Map of user IDs to their unread message count in this chat.",
+            "additionalProperties": {
+                "type": "number"
+            }
         }
       },
       "required": [
@@ -175,8 +183,7 @@
           "properties": {
             "type": { "type": "string" },
             "sdp": { "type": "string" }
-          },
-          "nullable": true
+          }
         }
       }
     },
@@ -305,4 +312,3 @@
     "reasoning": "The Firestore data structure is designed to support a real-time messaging application (ChirpChat) with features like direct messaging, group chats, and media sharing. The structure prioritizes real-time updates and authorization independence to ensure security and scalability. \n\nTo achieve Authorization Independence (CRITICAL), the `userIds` array from the `Chat` entity is denormalized into the `messages` subcollection. This allows security rules for messages to be validated without needing to `get()` the parent `chat` document. \n\nFor real-time updates, the structure leverages Firestore's ability to stream changes to collections and documents using websockets. \n\nThe data structure also follows structural segregation principles. User-specific data is stored under `/users/{userId}`, while collaborative chat data resides in the `/chats/{chatId}` collection. This segregation simplifies security rules and improves data management. The path `/users/{userId}/contactLists/{contactListId}` ensures clear ownership and simplifies access control for contact lists.\n\nTo support QAPs (Rules are not Filters), the structure employs segregation where needed. For example, all messages within a chat have the same access control, allowing secure list operations. The membership map (`userIds` in `Chat`) is used to determine access to chat messages, enabling efficient and secure retrieval of messages for authorized users."
   }
 }
-    

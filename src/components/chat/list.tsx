@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState } from 'react';
@@ -74,12 +75,14 @@ export function ChatList({ chats, selectedChatId, onSelectChat, loggedInUser, us
         <div className="p-2 space-y-1">
           {filteredChats.map(chat => {
             const { name, avatarUser } = getChatDetails(chat);
+            const hasUnread = chat.unreadCount && chat.unreadCount[loggedInUser.id] > 0;
             return (
               <button
                 key={chat.id}
                 className={cn(
                   'w-full text-left p-3 flex items-center gap-4 rounded-lg transition-colors',
-                  selectedChatId === chat.id ? 'bg-sidebar-accent text-sidebar-accent-foreground' : 'hover:bg-sidebar-accent/50'
+                  selectedChatId === chat.id ? 'bg-sidebar-accent text-sidebar-accent-foreground' : 'hover:bg-sidebar-accent/50',
+                  hasUnread && selectedChatId !== chat.id && 'bg-primary/10'
                 )}
                 onClick={() => onSelectChat(chat.id)}
               >
@@ -100,7 +103,7 @@ export function ChatList({ chats, selectedChatId, onSelectChat, loggedInUser, us
                 )}
                 <div className="flex-1 truncate">
                   <div className="flex items-center justify-between">
-                    <p className="font-semibold">{name}</p>
+                    <p className={cn("font-semibold", hasUnread && "text-primary")}>{name}</p>
                     {chat.lastMessageTimestamp && (
                       <p className="text-xs text-muted-foreground">
                         {formatDistanceToNow(chat.lastMessageTimestamp.toDate(), { addSuffix: true })}
@@ -109,6 +112,7 @@ export function ChatList({ chats, selectedChatId, onSelectChat, loggedInUser, us
                   </div>
                   <p className="text-sm text-muted-foreground truncate">{chat.lastMessage}</p>
                 </div>
+                {hasUnread && <div className="w-2.5 h-2.5 rounded-full bg-blue-500 flex-shrink-0" />}
               </button>
             );
           })}

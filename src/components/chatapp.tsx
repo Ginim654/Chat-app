@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { SidebarProvider, Sidebar, SidebarInset, SidebarTrigger, SidebarHeader, SidebarFooter, SidebarMenu, SidebarMenuItem, SidebarMenuButton } from '@/components/ui/sidebar';
 import { Button } from '@/components/ui/button';
 import { users as mockUsers } from '@/lib/data';
@@ -9,7 +9,7 @@ import type { Chat, Message, User, FirestoreUser, Call } from '@/lib/data';
 import { ChatList } from './chat/list';
 import { ChatView } from './chat/view';
 import { useAuth, useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where, addDoc, serverTimestamp, getDocs, updateDoc, doc, Timestamp, onDisconnect, setDoc, onSnapshot, getDoc, deleteDoc } from 'firebase/firestore';
+import { collection, query, where, addDoc, serverTimestamp, getDocs, updateDoc, doc, Timestamp, onDisconnect, setDoc, onSnapshot, getDoc, deleteDoc, increment } from 'firebase/firestore';
 import { addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import { signOut } from 'firebase/auth';
 import { AddContactDialog } from './chat/add-contact-dialog';
@@ -27,7 +27,7 @@ export function ChatApp() {
   const firestore = useFirestore();
   const { user: authUser, isUserLoading } = useUser();
   const [allUsers, setAllUsers] = useState<User[]>([]);
-  const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
+  const [selectedChatId, _setSelectedChatId] = useState<string | null>(null);
   const [isAddContactOpen, setAddContactOpen] = useState(false);
   const [isSettingsOpen, setSettingsOpen] = useState(false);
   const [isCreateGroupOpen, setCreateGroupOpen] = useState(false);
@@ -155,6 +155,16 @@ export function ChatApp() {
   
   const [callId, setCallId] = useState<string | undefined>(undefined);
 
+  const setSelectedChatId = useCallback((chatId: string | null) => {
+    if (chatId && authUser?.uid) {
+        const chatRef = doc(firestore, 'chats', chatId);
+        updateDocumentNonBlocking(chatRef, {
+            [`unreadCount.${authUser.uid}`]: 0
+        });
+    }
+    _setSelectedChatId(chatId);
+  }, [authUser?.uid, firestore]);
+
   useEffect(() => {
     if (!selectedChatId) return;
   
@@ -180,7 +190,7 @@ export function ChatApp() {
       });
       setSelectedChatId(sortedChats[0].id);
     }
-  }, [chats, selectedChatId]);
+  }, [chats, selectedChatId, setSelectedChatId]);
 
 
   const handleSendMessage = (chatId: string, content: { text: string; attachment?: { type: 'image'; url: string } }) => {
@@ -200,9 +210,15 @@ export function ChatApp() {
     addDocumentNonBlocking(messagesCol, newMessage);
 
     const chatRef = doc(firestore, 'chats', chatId);
+    const currentChat = chats?.find(c => c.id === chatId);
+    const unreadUpdates = currentChat?.participants
+        .filter(uid => uid !== authUser.uid)
+        .reduce((acc, uid) => ({ ...acc, [`unreadCount.${uid}`]: increment(1) }), {});
+    
     updateDocumentNonBlocking(chatRef, {
         lastMessage: content.attachment ? 'Sent an image' : content.text.trim(),
         lastMessageTimestamp: serverTimestamp(),
+        ...unreadUpdates,
     });
   };
   
@@ -265,6 +281,8 @@ export function ChatApp() {
         return;
     }
 
+    const unreadCount = { [authUser.uid]: 0, [targetUserId]: 0 };
+
     const newChat = {
         type: 'direct',
         userIds: [authUser.uid, targetUserId],
@@ -272,6 +290,7 @@ export function ChatApp() {
         createdAt: serverTimestamp(),
         lastMessage: "Chat created",
         lastMessageTimestamp: serverTimestamp(),
+        unreadCount,
     };
 
     const newChatRef = await addDoc(chatsRef, newChat);
@@ -290,6 +309,7 @@ export function ChatApp() {
     }
 
     const allMemberIds = [...new Set([authUser.uid, ...memberIds])];
+    const unreadCount = allMemberIds.reduce((acc, uid) => ({ ...acc, [uid]: 0 }), {});
 
     const newGroupChat = {
         type: 'group',
@@ -299,6 +319,7 @@ export function ChatApp() {
         createdAt: serverTimestamp(),
         lastMessage: `Group created by ${loggedInUserDetails?.name}`,
         lastMessageTimestamp: serverTimestamp(),
+        unreadCount,
     };
 
     const chatsRef = collection(firestore, 'chats');
@@ -465,5 +486,3 @@ export function ChatApp() {
     </>
   );
 }
-
-    

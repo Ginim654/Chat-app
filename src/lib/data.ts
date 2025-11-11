@@ -51,7 +51,23 @@ export type Chat = {
   avatar?: ImagePlaceholder;
   lastMessage?: string;
   lastMessageTimestamp?: Timestamp;
+  unreadCount?: { [key: string]: number };
 };
+
+export type Call = {
+  id: string;
+  callerId: string;
+  calleeId: string;
+  chatId: string;
+  offer: {
+    sdp: string;
+    type: string;
+  };
+  answer?: {
+    sdp: string;
+    type: string;
+  };
+}
 
 const findImage = (id: string): ImagePlaceholder => {
     const img = PlaceHolderImages.find(p => p.id === id);
