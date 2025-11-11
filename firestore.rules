@@ -1,46 +1,12 @@
 
-/**
- * @fileoverview Firestore Security Rules for ChirpChat.
- *
- * WARNING: These rules have been made overly permissive for debugging purposes.
- * They allow any authenticated user to read and write to all collections.
- * These MUST be properly secured before deploying to production.
- *
- */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    /**
-     * @description Controls access to user profiles.
-     * WARNING: Allows any authenticated user to read/write all user profiles.
-     */
-    match /users/{userId} {
+    // WARNING: This is a globally permissive rule for debugging.
+    // It allows any authenticated user to read and write to any document.
+    // This MUST be secured before production.
+    match /{document=**} {
       allow read, write: if request.auth != null;
-    }
-
-    /**
-     * @description Controls access to contact lists.
-     * WARNING: Allows any authenticated user to read/write all contact lists.
-     */
-    match /users/{userId}/contactLists/{contactListId} {
-       allow read, write: if request.auth != null;
-    }
-
-    /**
-     * @description Controls access to chats and their subcollections.
-     * WARNING: Allows any authenticated user to read/write all chats and messages.
-     */
-    match /chats/{chatId}/{document=**} {
-      allow read, write: if request.auth != null;
-    }
-    
-    /**
-     * @description Controls access to calls and their subcollections.
-     * WARNING: Allows any authenticated user to read/write all call data.
-     */
-    match /calls/{callId}/{document=**} {
-        allow read, write: if request.auth != null;
     }
   }
 }
