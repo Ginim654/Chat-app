@@ -126,21 +126,17 @@ service cloud.firestore {
         return request.auth != null && (request.auth.uid == request.resource.data.callerId || request.auth.uid == request.resource.data.calleeId);
       }
       
-      // Allow reading a call document if the user is the caller or the callee.
       allow get: if isCallParticipant();
-      // Allow listing calls where the user is the callee to detect incoming calls.
-      allow list: if request.auth != null && request.query.where.calleeId == request.auth.uid;
+      allow list: if request.auth != null && request.query.where[0][2] == request.auth.uid;
       
       allow create: if isNewCallParticipant();
       allow update: if isCallParticipant();
 
       match /offerCandidates/{candidateId} {
-        // A user can create/read candidates if they are a participant of the parent call document.
         allow read, create: if get(/databases/$(database)/documents/calls/$(callId)).data.callerId == request.auth.uid || get(/databases/$(database)/documents/calls/$(callId)).data.calleeId == request.auth.uid;
       }
 
       match /answerCandidates/{candidateId} {
-        // A user can create/read candidates if they are a participant of the parent call document.
         allow read, create: if get(/databases/$(database)/documents/calls/$(callId)).data.callerId == request.auth.uid || get(/databases/$(database)/documents/calls/$(callId)).data.calleeId == request.auth.uid;
       }
     }
