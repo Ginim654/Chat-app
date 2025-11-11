@@ -18,7 +18,7 @@ import { useToast } from '@/hooks/use-toast';
 export function ChatApp() {
   const auth = useAuth();
   const firestore = useFirestore();
-  const { user: loggedInUser, isUserLoading } = useUser();
+  const { user: authUser, isUserLoading } = useUser();
   const [allUsers, setAllUsers] = useState<User[]>([]);
   const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
   const [isAddContactOpen, setAddContactOpen] = useState(false);
@@ -50,8 +50,8 @@ export function ChatApp() {
 
 
   const chatsQuery = useMemoFirebase(() => 
-    loggedInUser ? query(collection(firestore, 'chats'), where('userIds', 'array-contains', loggedInUser.uid)) : null, 
-  [firestore, loggedInUser]);
+    authUser ? query(collection(firestore, 'chats'), where('userIds', 'array-contains', authUser.uid)) : null, 
+  [firestore, authUser]);
 
   const { data: chats, isLoading: chatsLoading } = useCollection<Chat>(chatsQuery);
 
@@ -74,13 +74,13 @@ export function ChatApp() {
 
 
   const handleSendMessage = (chatId: string, content: { text: string; attachment?: { type: 'image'; url: string } }) => {
-    if (!loggedInUser || (!content.text.trim() && !content.attachment)) return;
+    if (!authUser || (!content.text.trim() && !content.attachment)) return;
     
     const messagesCol = collection(firestore, 'chats', chatId, 'messages');
     
     const newMessage: Omit<Message, 'id'> = {
       chatId,
-      senderId: loggedInUser.uid,
+      senderId: authUser.uid,
       text: content.text,
       timestamp: serverTimestamp() as Timestamp,
       attachment: content.attachment || null,
@@ -96,16 +96,16 @@ export function ChatApp() {
   };
   
   const loggedInUserDetails = useMemo(() => {
-     if (!loggedInUser) return null;
-     const foundUser = allUsers.find(u => u.id === loggedInUser.uid);
+     if (!authUser) return null;
+     const foundUser = allUsers.find(u => u.id === authUser.uid);
      if (foundUser) return foundUser;
      
      // Fallback if user is not in the list yet
-     return { id: loggedInUser.uid, name: loggedInUser.phoneNumber || 'New User', email: loggedInUser.email!, phone: loggedInUser.phoneNumber!, avatar: { id: loggedInUser.uid, imageUrl: `https://picsum.photos/seed/${loggedInUser.uid}/200/200`, description: 'New user avatar', imageHint: 'person avatar' }, online: true };
-  }, [loggedInUser, allUsers]);
+     return { id: authUser.uid, name: authUser.displayName || authUser.email || 'New User', email: authUser.email!, phone: authUser.phoneNumber, avatar: { id: authUser.uid, imageUrl: `https://picsum.photos/seed/${authUser.uid}/200/200`, description: 'New user avatar', imageHint: 'person avatar' }, online: true };
+  }, [authUser, allUsers]);
 
   const handleAddContact = async (phone: string) => {
-    if (!loggedInUser || !phone) return;
+    if (!authUser || !phone) return;
 
     const usersRef = collection(firestore, 'users');
     const q = query(usersRef, where("phone", "==", phone));
@@ -123,7 +123,7 @@ export function ChatApp() {
     const targetUser = querySnapshot.docs[0].data() as FirestoreUser;
     const targetUserId = querySnapshot.docs[0].id;
 
-    if (targetUserId === loggedInUser.uid) {
+    if (targetUserId === authUser.uid) {
         toast({
           variant: "destructive",
           title: "Cannot Add Yourself",
@@ -135,7 +135,7 @@ export function ChatApp() {
     const chatsRef = collection(firestore, 'chats');
     const existingChatQuery = query(chatsRef, 
         where('type', '==', 'direct'),
-        where('userIds', 'array-contains', loggedInUser.uid)
+        where('userIds', 'array-contains', authUser.uid)
     );
 
     const existingChatSnapshot = await getDocs(existingChatQuery);
@@ -156,8 +156,8 @@ export function ChatApp() {
 
     const newChat = {
         type: 'direct',
-        userIds: [loggedInUser.uid, targetUserId],
-        participants: [loggedInUser.uid, targetUserId], // For compatibility with existing structure
+        userIds: [authUser.uid, targetUserId],
+        participants: [authUser.uid, targetUserId], // For compatibility with existing structure
         createdAt: serverTimestamp(),
         lastMessage: "Chat created",
         lastMessageTimestamp: serverTimestamp(),
