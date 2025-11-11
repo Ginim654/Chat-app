@@ -12,7 +12,7 @@ export function UserAvatar({ user, className }: UserAvatarProps) {
   return (
     <div className="relative">
       <Avatar className={cn('border-2 border-background', className)}>
-        <AvatarImage asChild src={user.avatar.imageUrl}>
+        <AvatarImage asChild>
             <Image
                 src={user.avatar.imageUrl}
                 width={40}
