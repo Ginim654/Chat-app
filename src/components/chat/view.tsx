@@ -30,7 +30,7 @@ function formatLastSeen(lastSeen: Timestamp | Date | undefined) {
 
 export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }: ChatViewProps) {
   const [inputValue, setInputValue] = useState('');
-  const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const scrollAreaViewport = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const getChatDetails = () => {
@@ -77,8 +77,8 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }:
   };
 
   useEffect(() => {
-    if (scrollAreaRef.current) {
-      scrollAreaRef.current.scrollTo({ top: scrollAreaRef.current.scrollHeight, behavior: 'smooth' });
+    if (scrollAreaViewport.current) {
+      scrollAreaViewport.current.scrollTo({ top: scrollAreaViewport.current.scrollHeight, behavior: 'smooth' });
     }
   }, [messages]);
   
@@ -102,7 +102,7 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }:
       </div>
 
       {/* Message List */}
-      <ScrollArea className="flex-1" ref={scrollAreaRef}>
+      <ScrollArea className="flex-1" viewportRef={scrollAreaViewport}>
         <div className="p-4 md:p-6 space-y-6">
           {messages.map((message, index) => {
             const sender = users.find(u => u.id === message.senderId);
