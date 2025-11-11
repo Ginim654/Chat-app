@@ -131,17 +131,17 @@ function CallPage() {
                 remoteMediaStream.addTrack(track);
             });
         };
-    };
-
-    const setupCall = async () => {
-        if (!localStream.current) return;
         
-        setupPeerConnection();
-        if (!pc.current) return;
-
         localStream.current?.getTracks().forEach(track => {
             pc.current?.addTrack(track, localStream.current!);
         });
+    };
+
+    const setupCall = async () => {
+        if (!localStream.current || !otherUserId) return;
+        
+        setupPeerConnection();
+        if (!pc.current) return;
 
         const callDocRef = doc(collection(firestore, 'calls'));
         const offerCandidates = collection(callDocRef, 'offerCandidates');
@@ -195,10 +195,6 @@ function CallPage() {
         setupPeerConnection();
         if (!pc.current) return;
         
-        localStream.current?.getTracks().forEach(track => {
-            pc.current?.addTrack(track, localStream.current!);
-        });
-
         const callDocRef = doc(firestore, 'calls', callIdFromParams);
         const answerCandidates = collection(callDocRef, 'answerCandidates');
 
@@ -246,20 +242,16 @@ function CallPage() {
         if (unsubscribeCandidates) unsubscribeCandidates();
         pc.current?.close();
         pc.current = null;
-        if (callId && isCaller) {
-            const callDocRef = doc(firestore, 'calls', callId);
-            deleteDoc(callDocRef).catch(e => console.error("Error cleaning up call document:", e));
-        }
     }
   }, [hasMediaPermission, authUser?.uid, firestore, chatId, otherUserId, isCaller, searchParams]);
 
-  const logCall = async (status: 'ended' | 'missed') => {
-    if (!chatId || !authUser?.uid) return;
+  const logCall = async (currentChatId: string, status: 'ended' | 'missed') => {
+    if (!currentChatId || !authUser?.uid) return;
     const duration = callStartTime ? Math.round((new Date().getTime() - callStartTime.getTime()) / 1000) : 0;
     
-    const messagesCol = collection(firestore, 'chats', chatId, 'messages');
+    const messagesCol = collection(firestore, 'chats', currentChatId, 'messages');
     const callMessage: Omit<Message, 'id'> = {
-      chatId,
+      chatId: currentChatId,
       senderId: authUser.uid,
       text: status === 'ended' ? 'Call ended' : (status === 'missed' ? 'Missed call' : 'Call declined'),
       timestamp: serverTimestamp() as Timestamp,
@@ -274,20 +266,27 @@ function CallPage() {
 
   const handleHangUp = async () => {
     const wasConnected = !!pc.current?.currentRemoteDescription;
-    pc.current?.close();
     
+    // Always use the chatId from URL params for logging
+    const currentChatId = params.chatId as string;
+
     if (isCaller) {
       if (wasConnected) {
-          await logCall('ended');
+          await logCall(currentChatId, 'ended');
       } else {
-          await logCall('missed');
+          await logCall(currentChatId, 'missed');
       }
+    } else { // Callee hangs up
+        if(wasConnected) {
+            await logCall(currentChatId, 'ended');
+        }
     }
     
     if (callId && isCaller) {
         const callDocRef = doc(firestore, 'calls', callId);
-        await deleteDoc(callDocRef);
+        await deleteDoc(callDocRef).catch(e => console.error("Error cleaning up call document:", e));
     }
+    pc.current?.close();
     router.push('/');
   };
 
