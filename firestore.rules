@@ -92,10 +92,6 @@ service cloud.firestore {
         return request.auth != null;
       }
 
-      function isChatMember() {
-        return isSignedIn() && request.auth.uid in resource.data.userIds;
-      }
-
       function isNewChatMember() {
         return isSignedIn() && request.auth.uid in request.resource.data.userIds;
       }
@@ -103,9 +99,13 @@ service cloud.firestore {
       function isExistingChatMember() {
           return isSignedIn() && resource != null && request.auth.uid in resource.data.userIds;
       }
+      
+      function isRequestingOwnChats() {
+        return request.auth.uid == request.query.get('where')[2];
+      }
 
       allow get: if isExistingChatMember();
-      allow list: if isSignedIn() && request.query.where.size() == 1 && request.query.where[0][0] == 'userIds' && request.query.where[0][1] == 'array-contains' && request.query.where[0][2] == request.auth.uid;
+      allow list: if isSignedIn() && isRequestingOwnChats();
       allow create: if isNewChatMember();
       allow update: if isExistingChatMember();
       allow delete: if isExistingChatMember();
