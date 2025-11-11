@@ -36,6 +36,20 @@ export function SignupForm() {
   const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
   const recaptchaWrapperRef = useRef<HTMLDivElement>(null);
 
+  const phoneForm = useForm<z.infer<typeof phoneFormSchema>>({
+    resolver: zodResolver(phoneFormSchema),
+    defaultValues: {
+      phone: '',
+    },
+  });
+
+  const otpForm = useForm<z.infer<typeof otpFormSchema>>({
+    resolver: zodResolver(otpFormSchema),
+    defaultValues: {
+      otp: '',
+    },
+  });
+
 
   useEffect(() => {
     if (auth && !recaptchaVerifierRef.current && recaptchaWrapperRef.current) {
@@ -69,7 +83,9 @@ export function SignupForm() {
         description: error.message || 'Could not send OTP.',
       });
       // Reset reCAPTCHA
-      recaptchaVerifier.clear();
+      if (recaptchaVerifierRef.current) {
+        recaptchaVerifierRef.current.clear();
+      }
     } finally {
         setIsLoading(false);
     }
@@ -90,7 +106,7 @@ export function SignupForm() {
         phone: user.phoneNumber,
         createdAt: serverTimestamp(),
       });
-    } catch (error: any) {
+    } catch (error: any)      {
       toast({
         variant: 'destructive',
         title: 'OTP Verification Failed',
