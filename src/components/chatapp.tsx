@@ -22,7 +22,8 @@ export function ChatApp() {
   const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
   const [isAddContactOpen, setAddContactOpen] = useState(false);
 
-  const { data: firestoreUsers } = useCollection<FirestoreUser>(collection(firestore, 'users'));
+  const usersQuery = useMemoFirebase(() => collection(firestore, 'users'), [firestore]);
+  const { data: firestoreUsers } = useCollection<FirestoreUser>(usersQuery);
 
   useEffect(() => {
     // A more robust user management would be ideal, but for now we merge firestore users with mock for avatars
@@ -71,15 +72,15 @@ export function ChatApp() {
 
 
   const handleSendMessage = (chatId: string, content: { text: string; attachment?: { type: 'image'; url: string } }) => {
-    if (!loggedInUser || !content.text.trim()) return;
+    if (!loggedInUser || (!content.text.trim() && !content.attachment)) return;
     
     const messagesCol = collection(firestore, 'chats', chatId, 'messages');
     
-    const newMessage = {
+    const newMessage: Omit<Message, 'id'> = {
       chatId,
       senderId: loggedInUser.uid,
       text: content.text,
-      timestamp: serverTimestamp(),
+      timestamp: serverTimestamp() as Timestamp,
       attachment: content.attachment || null,
     };
     
@@ -87,7 +88,7 @@ export function ChatApp() {
 
     const chatRef = doc(firestore, 'chats', chatId);
     updateDocumentNonBlocking(chatRef, {
-        lastMessage: content.text.trim(),
+        lastMessage: content.attachment ? 'Sent an image' : content.text.trim(),
         lastMessageTimestamp: serverTimestamp(),
     });
   };
@@ -189,10 +190,10 @@ export function ChatApp() {
           )}
         </Sidebar>
         <SidebarInset className="p-0 m-0 md:m-0 md:rounded-none">
-          {selectedChat && messages && loggedInUserDetails ? (
+          {selectedChat && loggedInUserDetails ? (
             <ChatView
               chat={selectedChat}
-              messages={messages.sort((a,b) => (a.timestamp?.seconds ?? 0) - (b.timestamp?.seconds ?? 0))}
+              messages={messages ? messages.sort((a,b) => (a.timestamp?.toMillis() ?? 0) - (b.timestamp?.toMillis() ?? 0)) : []}
               users={allUsers}
               loggedInUser={loggedInUserDetails}
               onSendMessage={handleSendMessage}

@@ -11,6 +11,7 @@ import { UserAvatar } from './user-avatar';
 import { cn } from '@/lib/utils';
 import { ClientTimestamp } from './timestamp';
 import Image from 'next/image';
+import type { Timestamp } from 'firebase/firestore';
 
 interface ChatViewProps {
   chat: Chat;
@@ -108,7 +109,7 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }:
                   !showAvatar && !isCurrentUser && "ml-11",
                   message.attachment && "p-1 bg-transparent"
                 )}>
-                  {!isCurrentUser && showAvatar && !message.attachment && <p className="text-xs font-semibold mb-1 text-accent px-1">{sender.name}</p>}
+                  {!isCurrentUser && showAvatar && !message.attachment && message.text && <p className="text-xs font-semibold mb-1 text-accent px-1">{sender.name}</p>}
                   
                   {message.attachment ? (
                     <div className="relative">
@@ -119,6 +120,7 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }:
                         height={300}
                         className="rounded-xl object-cover"
                       />
+                       {message.text && <p className="text-sm whitespace-pre-wrap p-2">{message.text}</p>}
                     </div>
                   ) : (
                     <p className="text-sm whitespace-pre-wrap">{message.text}</p>
@@ -126,7 +128,7 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }:
                   
                   {message.timestamp && (
                     <p className="absolute -bottom-5 text-[10px] text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity">
-                      <ClientTimestamp timestamp={message.timestamp} />
+                      <ClientTimestamp timestamp={message.timestamp as Timestamp} />
                     </p>
                   )}
                 </div>
