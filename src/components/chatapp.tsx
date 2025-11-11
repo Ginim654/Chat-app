@@ -9,7 +9,7 @@ import type { Chat, Message, User, FirestoreUser, Call } from '@/lib/data';
 import { ChatList } from './chat/list';
 import { ChatView } from './chat/view';
 import { useAuth, useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where, addDoc, serverTimestamp, getDocs, updateDoc, doc, Timestamp, onDisconnect, setDoc, onSnapshot } from 'firebase/firestore';
+import { collection, query, where, addDoc, serverTimestamp, getDocs, updateDoc, doc, Timestamp, onDisconnect, setDoc, onSnapshot, getDoc } from 'firebase/firestore';
 import { addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import { signOut } from 'firebase/auth';
 import { AddContactDialog } from './chat/add-contact-dialog';
@@ -42,20 +42,30 @@ export function ChatApp() {
         if (!authUser?.uid) return;
     
         const callsQuery = query(collection(firestore, 'calls'), where('calleeId', '==', authUser.uid));
-        const unsubscribe = onSnapshot(callsQuery, (snapshot) => {
-          snapshot.docChanges().forEach((change) => {
+        const unsubscribe = onSnapshot(callsQuery, async (snapshot) => {
+          for (const change of snapshot.docChanges()) {
             if (change.type === 'added') {
               const call = change.doc.data();
               if(!call.answer) {
-                  const caller = allUsers.find(u => u.id === call.callerId);
+                  const callerDoc = await getDoc(doc(firestore, 'users', call.callerId));
+                  const callerData = callerDoc.data() as FirestoreUser;
+                  const caller: User = {
+                        id: callerData.id,
+                        name: callerData.name,
+                        email: callerData.email,
+                        phone: callerData.phone,
+                        avatar: callerData.avatar || { id: callerData.id, imageUrl: `https://picsum.photos/seed/${callerData.id}/200/200`, description: 'User avatar', imageHint: 'person avatar' },
+                        online: callerData.online || false,
+                        lastSeen: callerData.lastSeen
+                  };
                   setIncomingCall({ ...call, id: change.doc.id, caller });
               }
             }
-          });
+          }
         });
     
         return () => unsubscribe();
-      }, [authUser?.uid, firestore, allUsers]);
+      }, [authUser?.uid, firestore]);
 
   useEffect(() => {
     if (firestoreUsers) {

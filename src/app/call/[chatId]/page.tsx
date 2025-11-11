@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { useUser, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
 import type { Chat, User as ChatUser, FirestoreUser } from '@/lib/data';
-import { doc, collection, addDoc, onSnapshot, updateDoc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, collection, addDoc, onSnapshot, updateDoc, getDoc, setDoc, deleteDoc } from 'firebase/firestore';
 import { UserAvatar } from '@/components/chat/user-avatar';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 
@@ -37,10 +37,11 @@ function CallPage() {
   const [isMuted, setIsMuted] = useState(false);
   const [isVideoEnabled, setIsVideoEnabled] = useState(true);
   const [callId, setCallId] = useState<string | null>(null);
+  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
+
 
   const pc = useRef<RTCPeerConnection | null>(null);
   const localStream = useRef<MediaStream | null>(null);
-  const remoteStream = useRef<MediaStream | null>(null);
 
   const chatId = params.chatId as string;
   const isVideoCall = searchParams.get('video') === 'true';
@@ -90,19 +91,18 @@ function CallPage() {
     };
     
     const setupCall = async () => {
-        if (!authUser?.uid || !otherUserId) {
-          console.log("Waiting for user data to initialize call...");
+        const stream = await startMedia();
+        if (!stream || !authUser?.uid || !otherUserId) {
+          console.log("Waiting for user data or media to initialize call...");
           return;
         }
         
-        const stream = await startMedia();
-        if (!stream) return;
-
         pc.current = new RTCPeerConnection(servers);
         
-        remoteStream.current = new MediaStream();
+        const remoteMediaStream = new MediaStream();
+        setRemoteStream(remoteMediaStream);
         if (remoteVideoRef.current) {
-            remoteVideoRef.current.srcObject = remoteStream.current;
+            remoteVideoRef.current.srcObject = remoteMediaStream;
         }
 
         stream.getTracks().forEach(track => {
@@ -111,7 +111,7 @@ function CallPage() {
 
         pc.current.ontrack = (event) => {
             event.streams[0].getTracks().forEach(track => {
-                remoteStream.current?.addTrack(track);
+                remoteMediaStream.addTrack(track);
             });
         };
 
@@ -170,9 +170,10 @@ function CallPage() {
         if (callData) {
             pc.current = new RTCPeerConnection(servers);
 
-            remoteStream.current = new MediaStream();
+            const remoteMediaStream = new MediaStream();
+            setRemoteStream(remoteMediaStream);
             if (remoteVideoRef.current) {
-                remoteVideoRef.current.srcObject = remoteStream.current;
+                remoteVideoRef.current.srcObject = remoteMediaStream;
             }
 
             stream.getTracks().forEach(track => {
@@ -181,7 +182,7 @@ function CallPage() {
 
             pc.current.ontrack = (event) => {
                 event.streams[0].getTracks().forEach(track => {
-                    remoteStream.current?.addTrack(track);
+                    remoteMediaStream.addTrack(track);
                 });
             };
 
@@ -216,18 +217,29 @@ function CallPage() {
         }
     };
     
-    if (searchParams.get('caller')) {
-        setupCall();
-    } else {
-        answerCall();
+    // Only run setup if authUser and otherUserId are available
+    if (authUser?.uid && otherUserId) {
+      if (searchParams.get('caller')) {
+          setupCall();
+      } else {
+          answerCall();
+      }
     }
 
 
     return () => {
         pc.current?.close();
+        pc.current = null;
         localStream.current?.getTracks().forEach(track => track.stop());
+        localStream.current = null;
+
+        // Cleanup Firestore document
+        if (callId && searchParams.get('caller')) {
+            const callDocRef = doc(firestore, 'calls', callId);
+            deleteDoc(callDocRef);
+        }
     }
-  }, [chatId, isVideoCall, authUser, firestore, otherUserId, searchParams]);
+  }, [chatId, isVideoCall, authUser?.uid, otherUserId, firestore, searchParams]);
 
   const handleHangUp = () => {
     pc.current?.close();
@@ -249,12 +261,15 @@ function CallPage() {
         setIsVideoEnabled(track.enabled);
     });
   };
+  
+  const showRemoteVideo = remoteStream && remoteStream.active && remoteStream.getVideoTracks().some(t => t.readyState === 'live');
+
 
   return (
     <div className="relative flex h-screen w-full flex-col items-center justify-center bg-black text-white">
       {/* Remote user view */}
        <video ref={remoteVideoRef} className="w-full h-full object-cover" autoPlay playsInline />
-       <div className="absolute inset-0 flex items-center justify-center bg-black/30" hidden={remoteStream.current && remoteStream.current.active}>
+       <div className="absolute inset-0 flex items-center justify-center bg-black/30" hidden={showRemoteVideo}>
         <div className="text-center">
           {otherUser && <UserAvatar user={otherUser} className="w-32 h-32 mx-auto border-4 border-gray-600" />}
           <h2 className="mt-4 text-4xl font-bold">{otherUser?.name}</h2>
