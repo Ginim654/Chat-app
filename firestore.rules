@@ -105,7 +105,7 @@ service cloud.firestore {
       }
 
       allow get: if isExistingChatMember();
-      allow list: if isSignedIn() && request.query.where.userIds == request.auth.uid;
+      allow list: if isSignedIn() && request.auth.uid in resource.data.userIds;
       allow create: if isNewChatMember();
       allow update: if isExistingChatMember();
       allow delete: if isExistingChatMember();
