@@ -12,7 +12,7 @@
  * - /chats/{chatId}/messages/{messageId}: Stores messages within a chat.  Message access is controlled by chat membership.
  *
  * Key Security Decisions:
- * - Users cannot list all users.
+ * - Users can list all other users to enable searching for contacts.
  * - Contact lists are private to each user.
  * - Chat membership (`userIds` in `/chats/{chatId}`) is the single source of truth for chat and message access.
  * - Data shapes are NOT strictly validated in this prototyping phase.
@@ -96,14 +96,17 @@ service cloud.firestore {
         return isSignedIn() && request.auth.uid in resource.data.userIds;
       }
 
-        function isExistingChatMember() {
-          return isSignedIn() && request.auth.uid in resource.data.userIds && resource != null;
-        }
+      function isNewChatMember() {
+        return isSignedIn() && request.auth.uid in request.resource.data.userIds;
+      }
 
-      allow get: if isChatMember();
-      // Allow a user to query for chats they are a member of.
-      allow list: if isSignedIn() && request.query.where[0][0] == 'userIds' && request.query.where[0][1] == 'array-contains' && request.query.where[0][2] == request.auth.uid;
-      allow create: if isSignedIn() && request.resource.data.userIds.hasAny([request.auth.uid]);
+      function isExistingChatMember() {
+          return isSignedIn() && resource != null && request.auth.uid in resource.data.userIds;
+      }
+
+      allow get: if isExistingChatMember();
+      allow list: if isSignedIn() && request.query.where[2] == request.auth.uid;
+      allow create: if isNewChatMember();
       allow update: if isExistingChatMember();
       allow delete: if isExistingChatMember();
     }
