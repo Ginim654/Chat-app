@@ -85,7 +85,7 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }:
   return (
     <div className="flex flex-col h-full bg-background">
       {/* Top Bar */}
-      <div className="flex items-center justify-between p-4 border-b">
+      <div className="flex items-center justify-between p-4 border-b flex-shrink-0">
         <div className="flex items-center gap-4">
           <div className="flex -space-x-2 overflow-hidden">
             {participants.slice(0, 3).map(p => p ? <UserAvatar key={p.id} user={p} className="w-10 h-10" /> : null)}
@@ -108,10 +108,10 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }:
             const sender = users.find(u => u.id === message.senderId);
             if (!sender) return null;
             const isCurrentUser = sender.id === loggedInUser.id;
-            const showAvatar = index === 0 || messages[index - 1].senderId !== message.senderId;
+            const showAvatar = !isCurrentUser && (index === 0 || messages[index - 1].senderId !== message.senderId);
             
             return (
-              <div key={message.id} className={cn("flex items-end gap-3", isCurrentUser ? "justify-end" : "justify-start")}>
+              <div key={message.id} className={cn("flex items-end gap-3", isCurrentUser && "justify-end")}>
                 {!isCurrentUser && (
                   <div className="w-8 h-8 shrink-0">
                     {showAvatar && <UserAvatar user={sender} className="w-8 h-8" />}
@@ -120,10 +120,9 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }:
                 <div className={cn(
                   "group relative max-w-xs md:max-w-md lg:max-w-lg px-3 py-2 rounded-2xl transition-all duration-300 animate-in fade-in-20 slide-in-from-bottom-4",
                    isCurrentUser ? "bg-primary text-primary-foreground rounded-br-md" : "bg-secondary text-secondary-foreground rounded-bl-md",
-                  !showAvatar && !isCurrentUser && "ml-11",
                   message.attachment && "p-1 bg-transparent"
                 )}>
-                  {!isCurrentUser && showAvatar && !message.attachment && message.text && <p className="text-xs font-semibold mb-1 text-accent px-1">{sender.name}</p>}
+                  {!isCurrentUser && showAvatar && !message.attachment && message.text && chat.type === 'group' && <p className="text-xs font-semibold mb-1 text-accent px-1">{sender.name}</p>}
                   
                   {message.attachment ? (
                     <div className="relative">
@@ -155,7 +154,7 @@ export function ChatView({ chat, messages, users, loggedInUser, onSendMessage }:
       <Separator />
 
       {/* Message Form */}
-      <div className="p-4 bg-background/80 backdrop-blur-sm">
+      <div className="p-4 bg-background/80 backdrop-blur-sm flex-shrink-0">
         <form onSubmit={handleSubmit} className="flex items-center gap-4">
           <div className="relative flex-1">
             <Input
